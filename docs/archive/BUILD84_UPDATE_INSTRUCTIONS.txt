@@ -1,0 +1,11 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — current source update: Development Build 84 R7
+
+1. Close ASKOZERO.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the Build 84 R7 source archive into the project root and allow source-file replacement.
+4. Keep ASKOZERO_DATA, training_env, models, datasets, adapters and checkpoints.
+5. Run BUILD_TEST.bat.
+6. In the Chinese locale, start a Native Trainer task and confirm the startup line is shown in Chinese; also check Russian and one other locale.
+7. Run BUILD_RELEASE.bat only after BUILD_TEST.bat completes successfully.
+
+Build 84 R7 replaces the hard-coded Russian Native Trainer launch message with the versioned worker-message key trainingNativeEngineLaunching. The message is rendered through the active UI locale in all 15 supported languages. Third-party training-process output remains technical output and is not translated.

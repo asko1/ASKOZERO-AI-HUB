@@ -1,0 +1,17 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 107
+
+PURPOSE
+Build 107 fixes the documentation hygiene mismatch that caused the Build 106 full Python suite to fail two tests. Historical Build 99 and Build 101 update guides are now kept under docs/archive, and the safe preflight migrates known old root-level guides while preserving any differing content. It also retains the Media Studio image-count ceiling of 20.
+
+SAFE UPDATE PROCEDURE
+1. Close ASKOZERO AI Hub and wait for its Worker processes to exit.
+2. Back up the entire project folder: D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract this full source ZIP directly into D:\askozero_ai_hub\ASKOZERO VOL 2. Allow project source files to be replaced.
+4. Do NOT delete or overwrite D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, models, datasets, LoRA adapters, checkpoints, workspaces, workflows, chat history, credentials or generated media.
+5. Run BUILD_TEST.bat and wait for its complete result. The preflight archives old root-level files matching the BUILD<number>[_R<number>]_UPDATE_INSTRUCTIONS.txt naming convention, including legacy guides left by in-place updates. The current Build 107 guide stays in the root. Differing copies are preserved separately; unrelated files are not touched.
+6. Confirm the full Python test suite, strict localization audit, project hygiene audit, Worker protocol audit and Node contract tests all pass.
+7. Only after BUILD_TEST.bat succeeds and the test app opens, close it and run BUILD_RELEASE.bat.
+8. In About, verify product version 0.9.9 and Development Build 107. Confirm Media Studio allows an image count from 1 through 20.
+
+IMPORTANT
+Do not run BUILD_RELEASE.bat after a failed BUILD_TEST.bat. Build 107 changes source and validation assets only; it does not delete models, datasets, LoRA, checkpoints, workspaces, chat history or generated media.

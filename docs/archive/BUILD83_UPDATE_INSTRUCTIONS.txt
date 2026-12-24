@@ -1,0 +1,47 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 83
+Full source update. This is not a prebuilt EXE or installer.
+
+BEFORE YOU START
+1. Close ASKOZERO AI Hub completely.
+2. Make a backup of D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Do not delete D:\ASKOZERO_DATA, training_env, model folders, datasets, LoRA adapters, workspace, user configuration, SQLite data or retained history.json backups.
+
+APPLY THE UPDATE
+1. Extract the full Build 83 source archive directly into D:\askozero_ai_hub\ASKOZERO VOL 2.
+2. Preserve the archive directory structure and allow replacement of source files.
+3. Do not extract into a nested Build83 folder.
+4. Open PowerShell in the project folder and run BUILD_TEST.bat.
+5. Wait for the full Python, strict localization, Node.js contract, TypeScript/Vite and Rust test/build stages to finish. If BUILD_TEST.bat fails, keep the full console output and do not run BUILD_RELEASE.bat.
+6. When the test build compiles and launches, verify the checks below.
+
+ACCEPTANCE CHECKS
+A. Endpoint refresh
+- Start a local llama-server from its explicit Start control.
+- Stop that process manually in Task Manager.
+- Press Refresh models in Model Hub.
+- The profile must become unavailable/stopped; no new llama-server.exe process may appear.
+- Use the explicit Start control to start the server again.
+
+B. Training dataset
+- Set the demo example count to 12, create the dataset, and confirm the UI shows "12 · chatml" (localized equivalent).
+- Repeat with 24 and 128. The displayed count must match the request; rows within each generated dataset must be unique.
+
+C. Native Trainer compute
+- Run compatibility inspection using the selected training Python environment.
+- The device list must contain only devices detected by that environment.
+- Auto mode selects CUDA when the selected Python environment reports a usable CUDA device; otherwise it selects CPU.
+- CPU threads and CUDA memory fraction can be adjusted. The CUDA memory limit is a PyTorch process allocator cap, not a reservation or OOM guarantee.
+- Native Trainer uses one selected model device. It does not split model weights across CPU/GPU or multiple GPUs. AMD/DirectML/Vulkan training is not advertised unless the selected runtime actually supports it.
+
+D. Model assessment
+- Open local llama.cpp settings and press Assess model launch.
+- The command must no longer report a missing moeCacheMib argument.
+
+E. UI
+- Check the Help tab and its eight navigation FAQ topics.
+- Check the tooltips for local server settings, API-key environment variable and policy note.
+- At wide window sizes, Add connection should align with API-key environment and policy-note fields; at narrow sizes it should stack cleanly.
+- Verify the training compatibility card keeps its controls aligned.
+
+RELEASE
+Do not run BUILD_RELEASE.bat until BUILD_TEST.bat succeeds and the acceptance checks above pass. Then run BUILD_RELEASE.bat and verify the resulting EXE/installer on the target Windows machine.

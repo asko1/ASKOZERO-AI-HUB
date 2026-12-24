@@ -1,0 +1,38 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 101
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+WHAT BUILDS 101 CHANGES
+- Adds a vendor-neutral compute backend registry mirrored across TypeScript, Rust and Python. The catalog order is not a priority order; there is no Vulkan-first or CUDA-first policy.
+- Auto remains the default and delegates backend choice to the selected engine/runtime.
+- Adds an Image compute-backend preference in Media Studio. Explicit choices are passed only when the exact selected sd-cli binary advertises a matching backend option or exposes one unique matching build marker. Unsupported selections stop with a diagnostic; no silent switching or guessed flags.
+- Adds PyTorch accelerator detection that distinguishes CUDA from ROCm/HIP. PyTorch ROCm uses its torch.cuda device API internally but is labelled ROCm/HIP in ASKOZERO.
+- Preserves legacy image useVulkan=true as an explicit old preference until the user changes the new backend selector. Selecting Auto clears that legacy flag.
+- Adds backend registry files to Tauri resources, PyInstaller Worker data and Release staging, and makes the frozen Worker verification require the registry.
+- Documents engine-specific boundaries: llama.cpp owns its device registry, Native Trainer currently supports PyTorch CUDA/ROCm-HIP/CPU only, and video/speech external engines own their backend decisions unless they implement an explicit ASKOZERO adapter.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub completely and wait for managed Worker processes to exit.
+2. Make a separate backup of D:\askozero_ai_hub\ASKOZERO VOL 2. This must be the source project folder containing BUILD_TEST.bat, BUILD_RELEASE.bat, src and src-tauri; do not use the installed EXE directory.
+3. Extract this full Build 101 source archive directly into D:\askozero_ai_hub\ASKOZERO VOL 2, preserving directory paths and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, credentials, logs, chat history or generated media.
+5. Run BUILD_TEST.bat from the project root and allow the entire sequence to finish. If any stage fails, stop and send the full output; do not run Release.
+6. If all checks pass and the test application opens and remains usable, close it normally.
+7. Only then run BUILD_RELEASE.bat once from the same project root.
+8. After Release succeeds, run the newly produced ASKOZERO.exe beside its generated resources folder.
+
+ACCEPTANCE CHECKS
+- Media Studio > Image > Engine & resources: compute backend defaults to Auto. Verify that Auto does not force Vulkan or CUDA.
+- An explicit backend request must be validated against the exact configured sd-cli executable. If unsupported, ASKOZERO must show an explanation and not silently run another backend.
+- Run a real image generation and inspect [BACKEND] log lines. Build markers and runtime evidence must not be conflated.
+- In Training, inspect the selected Python environment. CUDA and ROCm/HIP must be labelled separately. Do not infer ROCm support merely from an AMD GPU name.
+- On legacy configuration where useVulkan=true, confirm the preference remains readable. Select Auto and confirm the deprecated flag is cleared.
+- Smoke-test LLM chat, image generation, video workflow, voice CLI, Training, Media Studio, journal, settings and existing user data.
+
+DATA SAFETY
+No model, dataset, LoRA adapter, checkpoint, workspace, profile, endpoint credential, chat history, or generated media is intentionally migrated, deleted or rewritten by Build 101. No GPU runtime, driver, CUDA/ROCm SDK or ML framework package is installed automatically.
+
+VERIFICATION BOUNDARY
+See docs/BUILD_101_VERIFICATION.md. Preparation-environment source tests do not substitute for the complete Windows BUILD_TEST.bat run. Cargo/MSVC, PowerShell, PyInstaller packaging, Tauri/NSIS installer, DXGI hardware and actual per-GPU backend generation must be confirmed on the target PC.

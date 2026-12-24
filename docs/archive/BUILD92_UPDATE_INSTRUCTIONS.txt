@@ -1,0 +1,27 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 92
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+BUILD 92 CHANGES
+1. Stabilized the Monitoring VRAM tile when Windows GPU Performance Counters are the telemetry provider.
+2. The large value now shows only the VRAM used amount when total capacity is unknown; the localized “total capacity unavailable” explanation is moved to secondary detail.
+3. The source label is shortened to “Windows GPU” while the full provider name remains available as a tooltip.
+4. WDDM GPU Engine and Adapter Memory CIM queries are isolated so one unavailable provider does not abort the other. The PowerShell probe is non-interactive and bounded to 8 seconds.
+5. PowerShell output parsing can accept a complete final JSON object after a diagnostic line. Arbitrary text is never interpreted as a metric.
+6. No unknown GPU/VRAM values are estimated or fabricated.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub and wait for managed Worker processes to exit.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the Build 92 ZIP directly into that existing project root, preserving folders and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, logs or chat history.
+5. Run BUILD_TEST.bat from the project root.
+6. Confirm `npm.cmd run build`, Rust, Python and Node checks pass. Open Monitoring and inspect the VRAM card after pressing Detect in Computer Hardware.
+7. If any stage fails, stop and send the complete output. Do not run Release.
+8. Only after every Build Test check succeeds and the application opens, run BUILD_RELEASE.bat from the same project root.
+
+VERIFICATION BOUNDARY
+Preparation-environment checks: 498 Python tests and 38 subtests passed; 11/11 Node contract suites passed; strict localization passed for 15 locales with 952 UI keys; Worker IPC and Project Hygiene audits passed; 50 focused Worker/Monitoring tests and 23 subtests passed.
+The preparation environment does not have the project's npm dependencies installed, Windows PowerShell, Cargo/MSVC, PyInstaller or NSIS. Therefore full Vite/TSC, PowerShell WDDM query execution, Windows compile, packaging and actual RX 580 driver telemetry have not been verified here. BUILD_TEST.bat on the target Windows PC is required before Release.

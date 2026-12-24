@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const rust = read('src-tauri/src/lib.rs');
+const voiceDoc = read('docs/VOICE_INPUT.md');
+const adr = read('docs/adr/ADR-0108-universal-audio-adapter-architecture.md');
+const locale = read('src/ui_localization.ts');
+const fail = (message) => { throw new Error(`[Audio adapter contract] ${message}`); };
+const transcribe = rust.split('async fn transcribe_audio_inner(', 2)[1]?.split('#[tauri::command]', 1)[0] ?? '';
+if (!transcribe.includes('inspect_pcm_wav(&wav)')) fail('ASR must inspect the captured PCM WAV before launching an engine.');
+if (!transcribe.includes('choose_transcription_output(file_bytes, stdout_bytes)')) fail('ASR must consider both output-file and stdout result channels.');
+if (!transcribe.includes('file_output_bytes') || !transcribe.includes('audio_diagnostics.rms') || !transcribe.includes('output.stderr.len()')) fail('Empty-result errors must include bounded output and audio-level diagnostics.');
+if (!transcribe.includes('содержимое скрыто')) fail('Speech stderr contents must not be copied into the activity journal, where they could contain transcript text.');
+if (!rust.includes('fn choose_transcription_output(') || !rust.includes('fn inspect_pcm_wav(')) fail('ASR output selection and WAV diagnostics helpers are missing.');
+if (!voiceDoc.includes('не универсальный промпт голосовой модели')) fail('Documentation must clarify that JSON arrays are CLI adapter settings, not model prompts.');
+for (const protocol of ['local_cli_process', 'python_module', 'http_api', 'onnx_runtime']) if (!adr.includes(protocol)) fail(`Architecture decision is missing ${protocol}.`);
+if (!locale.includes('CLI arguments (JSON array; command-line engines only)')) fail('UI must label JSON argument arrays as CLI-specific.');
+if (!locale.includes('API and Python adapters do not use this field.')) fail('UI help must explain that API/Python adapters do not use CLI JSON arguments.');
+process.stdout.write('Universal audio adapter boundary, CLI-only JSON labels, dual-channel ASR output fallback and audio diagnostics contracts passed.\n');

@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "live-workspace",
+  "description": "Minimal event permissions for the detached Live Workspace window.",
+  "windows": [
+    "live-workspace"
+  ],
+  "permissions": [
+    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size"
+  ]
+}

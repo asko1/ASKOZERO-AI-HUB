@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const fail = (message) => { throw new Error(`[process tree] ${message}`); };
+const tree = read('src-tauri/src/process_tree.rs');
+const tasks = read('src-tauri/src/tasks.rs');
+const state = read('src-tauri/src/state.rs');
+if (!tree.includes('CreateJobObjectW') || !tree.includes('AssignProcessToJobObject')) fail('Windows Job Object creation and Worker assignment are required.');
+if (!tree.includes('JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE')) fail('Closing the owning app/Worker control must kill any remaining descendants.');
+if (!tree.includes('TerminateJobObject')) fail('Cancellation must terminate the whole process tree, not only Python.');
+if (!tree.includes('wait_until_empty') || !tree.includes('QueryInformationJobObject')) fail('Stop must wait until the Job Object reports zero active processes.');
+if (!tree.includes('CloseHandle(self.handle')) fail('Job Object handle must be closed through RAII.');
+if (!tasks.includes('ProcessTreeGuard::attach(worker_pid)')) fail('Each long-running Worker must be assigned to its own process Job Object.');
+if (!tasks.includes('ASKOZERO_WORKER_START_GATE') || !tasks.includes('ASKOZERO_START')) fail('Python Worker must not spawn sd-cli until after its Job Object assignment.');
+if (!tasks.includes('No unmanaged sd-cli process was started.')) fail('Task startup must fail closed if Windows cannot assign the Worker Job Object.');
+if (!tasks.includes('job.terminate()')) fail('The Worker cancellation branch must terminate the entire Job Object.');
+if (!tasks.includes('wait_until_empty(std::time::Duration::from_secs(8))')) fail('Cancellation must verify all Job Object processes have exited before finalizing.');
+if (!tasks.includes('terminate_worker_tree_fallback') || !tasks.includes('"/T", "/F"')) fail('A checked taskkill /T fallback is required when nested Job Objects are unavailable.');
+if (!state.includes('process_tree: Option<Arc<crate::process_tree::ProcessTreeGuard>>')) fail('ProcessControl must keep the Job Object alive until task finalization.');
+if (!tasks.includes('if let Err(first_error) = first_attempt')) fail('A failed/timeout Job Object wait must invoke the taskkill tree fallback.');
+if (!tasks.includes('Post-taskkill Job Object wait failed') || !tasks.includes('cancellation_cleanup_error')) fail('The Worker must re-check Job Object membership after taskkill fallback and surface an unconfirmed cleanup.');
+if (!tasks.includes('let cancellation_confirmed = canceled && cancellation_cleanup_error.is_none()')) fail('The task must not be reported as cancelled unless all child processes are confirmed stopped.');
+process.stdout.write('Race-free Worker Job Object assignment, fail-closed startup, full-tree termination and exit verification contracts passed.\n');

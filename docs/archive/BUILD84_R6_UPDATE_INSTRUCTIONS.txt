@@ -1,0 +1,10 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 84 R6
+
+1. Close ASKOZERO.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the patch into the project root and allow replacement of the listed files.
+4. Run BUILD_TEST.bat.
+5. Check the left navigation: the former help tab must read FAQ in every supported language.
+6. Run BUILD_RELEASE.bat only after the test build completes successfully.
+
+No user data, models, datasets, adapters, training environment, endpoints, or inference settings are changed.

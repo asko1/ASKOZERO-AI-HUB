@@ -1,0 +1,29 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 90
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+BUILD 90 RUST FIXES
+1. Import `tauri::Emitter`, which provides `AppHandle::emit` in Tauri 2.
+2. Import the `serde_json::json` macro used by system-monitor event payloads.
+3. Convert `std::io::Error` to a string with `error.to_string()` before passing it to `command_error_with_detail`, whose detail parameter is `&str`.
+4. Keep `worker_command_parts` error handling unchanged in type: it already returns `String` and is passed as `&error`.
+5. Add regression tests for all three imports/conversions and preserve the Worker error type contract.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub and wait for managed Worker processes to exit.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the Build 90 ZIP directly into that existing project root, preserving folders and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, logs or chat history.
+5. Run BUILD_TEST.bat from the project root.
+6. Confirm the Rust stage completes `cargo test` / `cargo check` without the Build 89 errors, the frontend stage completes `tsc -b && vite build`, and the Test sequence launches the application.
+7. If any stage fails, stop and send the complete output. Do not run Release.
+8. Only after every Build Test check succeeds and the app opens, run BUILD_RELEASE.bat from the same project root.
+
+DEPENDENCY LOCKS
+Build 90 preserves the Build 88/89 resolver compatibility repair using an isolated pip-tools 7.5.2 resolver for pip 25.3. The user's sibling training_env is selected for interpreter discovery but is not rewritten or deleted.
+
+VERIFICATION BOUNDARY
+Preparation-environment checks: 294 Python unittest tests passed; all 11 Node.js contract suites passed; strict UI/backend localization passed for 15 locales; Worker IPC audit passed; project hygiene audit passed; Rust delimiter check passed for 13 source files.
+This preparation environment does not have rustc/cargo or the Windows MSVC toolchain. Therefore `cargo test`, `cargo check`, Windows PowerShell, PyInstaller, Tauri packaging, NSIS and actual Windows runtime acceptance were not run here. The actual Rust compiler errors reported from Build 89 are addressed in source and guarded by source-contract regression tests, but successful Rust compilation must be confirmed by BUILD_TEST.bat on the target Windows PC.

@@ -1,0 +1,20 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 86
+
+Порядок обновления на Windows
+
+1. Полностью закройте ASKOZERO AI Hub и дождитесь завершения всех его Worker-процессов.
+2. Создайте резервную копию исходного проекта: D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Распакуйте архив Build 86 непосредственно в D:\askozero_ai_hub\ASKOZERO VOL 2 с заменой исходных файлов. Не создавайте дополнительную вложенную папку.
+4. НЕ удаляйте и не заменяйте D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, каталоги моделей, датасетов, LoRA-адаптеров, checkpoints, Workspace и историю чатов.
+5. Если три lock-файла Build 85 уже сгенерированы и сохранены в проекте, оставьте их без изменений. Если они ещё отсутствуют, один раз запустите GENERATE_BUILD_LOCKS.bat из корня проекта и сохраните package-lock.json, src-tauri\Cargo.lock и requirements.lock. Для генерации нужен доступ к npm, crates.io и PyPI.
+6. Запустите BUILD_TEST.bat из корня проекта. Убедитесь, что все проверки завершаются успешно и тестовое приложение запускается. Не переходите к Release при любой ошибке.
+7. Только после успешного Build Test закройте тестовое приложение и запустите BUILD_RELEASE.bat. Release блокируется при отсутствии lock-файлов или Python-хешей.
+8. После успешной сборки запускайте полученный ASKOZERO.exe по инструкции Release-скрипта.
+
+Что изменено в Build 86
+- Исправлен расчёт KV-cache при частичном GPU offload: кэш распределяется между VRAM и RAM по доле слоёв на каждом устройстве.
+- При отключённом KV offload весь KV-cache учитывается в RAM.
+- Подбор максимального GPU layer split выполняется ограниченным бинарным поиском.
+- Добавлены регрессионные тесты на смешанное размещение и режим без KV offload.
+
+Build 86 — исходное обновление, не готовый EXE/MSI. В среде подготовки выполнены Python/Node проверки, но не Windows PowerShell, Cargo/MSVC, полный Vite/TypeScript build, PyInstaller, Tauri packaging или NSIS. Их результаты необходимо подтвердить на Windows через BUILD_TEST.bat, затем BUILD_RELEASE.bat.

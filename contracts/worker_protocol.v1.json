@@ -1,0 +1,64 @@
+{
+  "namespace": "askozero.worker",
+  "version": 1,
+  "transport": "newline-delimited-json",
+  "encoding": "utf-8",
+  "stdout": "protocol-only",
+  "stderr": "diagnostics-only",
+  "requiredEnvelopeFields": [
+    "protocolNamespace",
+    "protocolVersion",
+    "requestId",
+    "workerId",
+    "timestampMs",
+    "type"
+  ],
+  "messageTypes": [
+    "worker_status",
+    "log",
+    "stage",
+    "progress",
+    "metric",
+    "capabilities",
+    "result",
+    "error",
+    "frame_error",
+    "image",
+    "video",
+    "audio",
+    "system_metrics"
+  ],
+  "workerStatuses": [
+    "starting",
+    "ready",
+    "busy",
+    "error",
+    "stopped"
+  ],
+  "errorNamespace": "askozero.worker-error",
+  "errorVersion": 1,
+  "errorCodes": [
+    "invalid_input",
+    "not_found",
+    "unsupported",
+    "permission_denied",
+    "read_failed",
+    "write_failed",
+    "corrupt_data",
+    "network_unavailable",
+    "timeout",
+    "already_running",
+    "resource_exhausted",
+    "scan_limit_exceeded",
+    "rate_limited",
+    "dependency_missing",
+    "process_failed",
+    "unsafe_path",
+    "unknown"
+  ],
+  "compatibility": {
+    "unknownOptionalFields": "ignore",
+    "unknownProtocolVersion": "reject",
+    "legacyEventsWithoutEnvelope": "accept-only-for-diagnostics"
+  }
+}

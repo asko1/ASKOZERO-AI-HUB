@@ -1,0 +1,26 @@
+Locales: 15/15
+Domain catalog keys: 92
+Application shell keys: 114
+Sidebar catalog keys: 7
+Migrated UI message keys: 952 (15 locale values per key)
+Backend error codes: 16 (15 locale values per code)
+Model Manager catalog: Model Manager localization passed (15 locales, 19 keys).
+Journal catalog: Journal localization passed (15 locales, 47 keys, status/task labels and placeholders).[0m
+Worker message catalog: Worker message localization passed (15 locales, 39 worker keys, status UI and contract guards).
+Assistant prompt catalog: Assistant prompt localization passed (15 locales; prompt, synthesis and custom-prompt preservation).
+UI translation quality: UI locale quality passed: 15 locales, 952 UI keys each; shell, sidebar and domain catalogs also checked. 197 explicitly reviewed technical/cognate matches; placeholder parity verified.
+Literal JSX copy audit: JSX copy audit passed (2 TSX/JSX files; no unlocalized literal UI copy). Technical names, endonyms and standard values are allow-listed.
+Migrated UI references: 952 (unused keys: 0)
+App.tsx Cyrillic-bearing lines: 3
+App.tsx string candidates: 1 (typescript-ast)
+App.tsx JSX-visible string candidates: 0
+Rust/Python backend literal candidates: 1364 across 13 files
+PASS: all 15 locale objects expose the same structural key set in the domain, shell and sidebar catalogs.
+PASS: every migrated UI message has a non-empty translation in all 15 locales.
+PASS: every backend error code has a matching entry in all 15 locales.
+PASS: placeholder parity is consistent across the domain catalog.
+RTL locales: ar, ur, arz
+NOTE: matching keys do not certify translation quality, RTL visual layout, or full application coverage.
+PASS: no hard-coded Cyrillic user-facing JSX text remains; native language endonyms are intentionally preserved.
+PASS: surfaced Rust/Python worker errors and native task/journal statuses use versioned localized contracts; raw diagnostics and legacy/default data remain preserved.
+NOTE: 1364 Rust/Python source-literal candidates remain in the review inventory; this intentionally includes legacy defaults, internal matching strings, technical diagnostics and external tool output, which are not rewritten as UI copy.

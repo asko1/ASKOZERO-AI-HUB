@@ -1,0 +1,13 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Build 84 R2
+
+1. Close ASKOZERO AI Hub.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the full Build 84 R2 source archive into that project folder, preserving the folder structure and allowing source-file replacement.
+4. Do not delete D:\ASKOZERO_DATA, training_env, model folders, datasets, or adapter outputs.
+5. Run BUILD_TEST.bat first.
+6. Confirm the Rust tests compile and pass. Then test “Оценить запуск модели” with the MoE fields left empty; both missing values should default to zero.
+7. Check the Add Connection button alignment and the renamed optional connection note.
+8. Confirm the CUDA memory field is enabled only when the selected Python environment exposes a CUDA device.
+9. Do not run BUILD_RELEASE.bat until BUILD_TEST.bat passes on Windows.
+
+This source package does not include a prebuilt Windows EXE or installer.

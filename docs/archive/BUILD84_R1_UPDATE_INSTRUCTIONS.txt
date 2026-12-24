@@ -1,0 +1,21 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 84 R1
+
+FIX
+The demo-dataset size was raised from 64 to 128 examples, but one Rust unit test still asserted that 65 must be rejected. This test contradicted the current API and caused the Rust test suite (and Release build gate) to fail.
+
+CHANGE
+- 0 examples remains invalid.
+- 128 examples is valid.
+- 129 examples is invalid.
+- No production dataset-generation logic changed; only the stale test boundary was corrected.
+
+APPLY
+1. Close ASKOZERO.
+2. Back up the project folder.
+3. Extract the patch archive into the project root and allow replacement of src-tauri/src/lib.rs.
+4. Run BUILD_TEST.bat first. If it passes, run BUILD_RELEASE.bat.
+
+No model, dataset, adapter, Python environment, workspace or user data is changed.
+
+LIMITATION
+This patch was checked statically in the packaging environment. Rust/Cargo and Windows Release execution must be verified on the Windows development machine.

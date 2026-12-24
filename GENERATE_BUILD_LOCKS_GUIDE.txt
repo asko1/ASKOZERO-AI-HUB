@@ -1,0 +1,12 @@
+ASKOZERO — Windows dependency lock files (Build 87)
+
+The canonical BUILD_TEST.bat and BUILD_RELEASE.bat now generate missing/invalid locks automatically before dependency installation. Manual generation remains available:
+
+1. Close ASKOZERO and open the project root.
+2. Run GENERATE_BUILD_LOCKS.bat.
+3. The generator creates/validates package-lock.json, src-tauri\Cargo.lock and requirements.lock.
+4. Python selection prefers the sibling ..\training_env\Scripts\python.exe, then the project .venv, py -3.11/3.12/3.13 and standard install paths.
+5. The Python lock resolver runs inside a temporary environment with pinned pip and pip-tools. It compiles requirements.txt, build-requirements.txt and test-requirements.txt together with SHA-256 hashes.
+6. requirements.lock is first written to a temporary file. It replaces the existing lock only after pinned versions and hashes are validated. A failed resolver leaves an existing valid lock unchanged.
+
+First-time resolution requires access to npm, crates.io and PyPI. The user's sibling training_env is never modified, deleted or recreated; it is only used as the interpreter source when supported.

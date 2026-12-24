@@ -1,0 +1,37 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 102 R1
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+R1 TEST FIX
+- Fixes the stale localization inventory test expectation: 986 current UI keys, with an invariant matching the `appReferences` list length. No runtime behavior is changed.
+
+WHAT BUILD 102 CHANGES
+- Reworks DXGI COM declarations into flattened, ABI-ordered factory and adapter interfaces.
+- Tries IDXGIFactory1::EnumAdapters1 first, then falls back to the desktop-compatible IDXGIFactory::EnumAdapters API if no adapter is returned. Both descriptor paths read the 64-bit DedicatedVideoMemory SIZE_T field.
+- Preserves and displays HRESULT details for factory creation, enumeration and descriptor reads. The old implementation could silently stop on unexpected HRESULTs and misreport the result as 0 adapters.
+- Successful adapter diagnostics identify the API used. Failed diagnostics list both enumeration attempts, including HRESULT codes. WMI AdapterRAM remains non-authoritative.
+- The Media Studio backend explanation now changes between Auto and an explicit backend request. The About page displays Development Build 102 separately from product version 0.9.9.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub completely and wait for managed Worker processes to exit.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2 (the source folder containing BUILD_TEST.bat, BUILD_RELEASE.bat, src and src-tauri).
+3. Extract this full source archive directly into that same project root, preserving paths and allowing source files to be replaced. Do not create a nested folder and do not extract into the installed EXE directory.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, credentials, logs, chat history or generated media.
+5. Run BUILD_TEST.bat from the project root and allow the entire sequence to finish. If any stage fails, stop and send the full output. Do not run Release.
+6. If all checks pass and the test application opens and remains usable, close it normally.
+7. Only then run BUILD_RELEASE.bat once from the same project root.
+8. After Release succeeds, run the newly produced ASKOZERO.exe beside its generated resources folder.
+
+ACCEPTANCE CHECKS
+- About must show product version 0.9.9 and Development Build 102 as separate values.
+- Hardware > Computer Hardware: press Detect and inspect the Radeon RX 580 diagnostic. If DXGI 1.1 enumeration is unavailable or returns no adapter, check whether DXGI 1.0 EnumAdapters succeeds.
+- If both methods fail, copy the complete DXGI diagnostic line. It should contain the actual failing API/HRESULT; do not treat an unconfirmed WMI value as total VRAM.
+- If enumeration succeeds, verify the displayed API, adapter name, PCI Vendor/Device IDs and DedicatedVideoMemory MB. Confirm RX 580 reports approximately 8192 MB before using hardware-derived recommendations.
+- Media Studio > Image: select Auto and confirm its explanation says the engine owns backend selection. Select an explicit backend and confirm the message names the requested backend and explains that actual execution still needs engine evidence.
+- Run a small image generation and inspect [BACKEND] output. Do not infer the effective backend from the selected preference alone.
+- Smoke-test chat, Model Hub, Image, Video, Voice, Training, Monitoring, Activity Journal, Settings and preserved user data.
+
+VERIFICATION BOUNDARY
+See docs/BUILD_102_VERIFICATION.md. Preparation-environment source tests cannot execute Windows DXGI COM. The flattened COM ABI, PowerShell 5.1 execution, actual AMD driver descriptor, Cargo/MSVC, Tauri packaging and target-PC runtime must be validated by BUILD_TEST.bat on the user's Windows system before Release.

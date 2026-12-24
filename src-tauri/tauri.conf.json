@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ASKOZERO AI Hub",
+  "version": "0.9.9",
+  "identifier": "com.askozero.aihub",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ASKOZERO AI Hub",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 760,
+        "minHeight": 560,
+        "resizable": true,
+        "center": true,
+        "decorations": true,
+        "transparent": false,
+        "backgroundColor": "#0b1115",
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* https://*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "shortDescription": "Единый AI Hub для локальных и облачных моделей",
+    "longDescription": "ASKOZERO AI Hub объединяет чат, Model Hub, студию изображений и управление обучением моделей.",
+    "category": "Productivity",
+    "resources": {
+      "../python/az_worker.py": "python/az_worker.py",
+      "../python/launch_config_evaluator.py": "python/launch_config_evaluator.py",
+      "../python/compute_backends.py": "python/compute_backends.py",
+      "../python/image_runtime.py": "python/image_runtime.py",
+      "../python/training_runtime.py": "python/training_runtime.py",
+      "../python/native_lora_trainer.py": "python/native_lora_trainer.py",
+      "../python/lora_adapter_tools.py": "python/lora_adapter_tools.py",
+      "../python/runtime_bundle/": "python-runtime/",
+      "icons/icon.ico": "icons/ASKOZERO.ico",
+      "../START_ASKOZERO_WITH_DIAGNOSTICS.ps1": "START_ASKOZERO_WITH_DIAGNOSTICS.ps1",
+      "../START_ASKOZERO_WITH_DIAGNOSTICS.bat": "START_ASKOZERO_WITH_DIAGNOSTICS.bat"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/installer-hooks.nsh"
+      }
+    }
+  }
+}

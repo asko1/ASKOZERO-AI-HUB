@@ -1,0 +1,28 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 106
+
+PURPOSE
+Build 106 changes the Windows window lifecycle so Explorer does not create the taskbar button before the branded native icon is applied. The main and detached windows start hidden, receive the icon on their validated root HWND, and are shown only after the first verification.
+
+WHAT CHANGED
+1. Main window startup visibility is disabled in Tauri config; ASKOZERO explicitly shows it after native icon initialization.
+2. Both main and detached windows use hidden -> assign -> verify -> show -> verify ordering.
+3. The native icon code resolves the root/taskbar HWND, verifies the handle belongs to the current process, and logs the exact executable path, PID, HWNDs, icon resource source and icon handles.
+4. The code continues to avoid generic system-icon fallbacks. An unavailable branded resource is reported as an error in the diagnostic log, not silently replaced.
+5. No dependencies or user-data schema changes are introduced.
+
+SAFE UPDATE PROCEDURE
+1. Close ASKOZERO AI Hub and wait for its Worker processes to exit.
+2. Back up the entire project folder: D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract this full source ZIP directly into D:\askozero_ai_hub\ASKOZERO VOL 2. Allow project source files to be replaced.
+4. Do NOT delete or overwrite D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, models, datasets, LoRA adapters, checkpoints, workspaces, workflows, chat history, credentials or generated media.
+5. Run BUILD_TEST.bat and wait for its complete result. Do not run Release if Build Test fails.
+6. Only after BUILD_TEST succeeds and the test app opens, close it and run BUILD_RELEASE.bat.
+7. Launch the newly generated ASKOZERO.exe directly. In About, verify product version 0.9.9 and Development Build 106.
+
+TASKBAR ACCEPTANCE
+First launch ASKOZERO.exe directly from the Build 106 output folder; do not begin with a previously pinned shortcut. The taskbar button should show the AZ brand icon as soon as the window appears. Then compare it with Alt+Tab and the title-bar icon. Only after the direct-launch test passes should you pin the running app again and test the pinned shortcut.
+
+If the taskbar still shows a generic icon, send all [ASKOZERO][WINDOW_ICON] and [ASKOZERO][TASKBAR_IDENTITY] lines from logs\launcher.log beside the running build folder. Also report whether the title bar and Alt+Tab show the AZ icon. The new log includes the exact executable path, root HWND, process PID and selected resource source; use that evidence before changing the implementation again.
+
+LIMITATIONS
+The source-preparation environment cannot compile the Windows target or observe Windows Explorer. The implementation and source contracts are checked, but final confirmation requires BUILD_TEST.bat / BUILD_RELEASE.bat and an actual Windows taskbar run.

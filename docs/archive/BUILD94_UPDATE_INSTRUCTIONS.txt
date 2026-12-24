@@ -1,0 +1,28 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 94
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+BUILD 94 CHANGES
+- The LoRA adapter tools panel is moved out of the narrow Training side rail and now spans the full Training page width. Folder fields, browse buttons, action buttons and notes use a responsive aligned grid.
+- Tracked process CPU now includes a normalized whole-machine share (0–100%) and a logical-core equivalent while preserving the original per-core psutil percentage in the payload and hover diagnostics. For a 12-logical-thread CPU, 550% means about 5.5 logical cores or 45.8% of total machine CPU capacity.
+- Added an optional Live workspace dock available from the top bar on every section. It combines compact CPU/RAM/GPU/VRAM graphs with the live training log. The dock is closed by default, remembers the user's explicit open/closed choice, and starts monitoring only while the dock or the full Monitoring page is open. Closing the dock stops background resource monitoring unless the Monitoring page remains open.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub and wait for managed Worker processes to exit.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the Build 94 ZIP directly into that existing project root, preserving folders and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, logs or chat history.
+5. Run BUILD_TEST.bat from the project root.
+6. In Training, verify the LoRA tools panel spans the full page width and its controls line up. In Monitoring, inspect process CPU: the main percentage is a share of the whole CPU; the smaller line shows logical cores used. Open the Live workspace top-bar control, switch between sections, confirm graphs and training logs remain available, then close it and confirm background monitoring stops when the Monitoring page is not open.
+7. If any stage fails, stop and send the complete output. Do not run Release.
+8. Only after every Build Test check succeeds and the application opens, run BUILD_RELEASE.bat from the same project root.
+
+VERIFICATION BOUNDARY
+- Python: 470 tests and 38 subtests passed when excluding the subprocess-heavy localization wrapper; the localization wrapper was run separately: 34 passed (504 tests total across the two runs).
+- Node.js contract suites: 12/12 passed.
+- Strict localization: 15/15 locales, 960 migrated UI keys, zero unused keys.
+- Worker IPC audit, Python compileall and Project Hygiene audit passed.
+- TypeScript transpilation/syntax: App.tsx, ui_localization.ts and types.ts each had zero syntax/transpile diagnostics. Full `tsc -b && vite build` was not run because project node_modules are absent in the preparation environment.
+- Cargo/MSVC, PowerShell on Windows, PyInstaller, Tauri packaging, NSIS and actual target-PC CPU monitor acceptance must still be verified through BUILD_TEST.bat on Windows.

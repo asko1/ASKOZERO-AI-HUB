@@ -1,0 +1,19 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 108
+
+PURPOSE
+Build 108 fixes three runtime issues: Windows taskbar icon resource packaging, process-tree cancellation for native image engines, and incorrect image-batch progress presentation. The user's Media Studio range remains 1–20 images.
+
+SAFE UPDATE PROCEDURE
+1. Close ASKOZERO AI Hub. Confirm no prior ASKOZERO Worker or sd-cli.exe generation process remains before replacing source files.
+2. Back up the entire project folder: D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract this full source ZIP directly into D:\askozero_ai_hub\ASKOZERO VOL 2. Allow project source files to be replaced.
+4. Do NOT delete or overwrite D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, models, datasets, LoRA adapters, checkpoints, workspaces, workflows, chat history, credentials or generated media.
+5. Run BUILD_TEST.bat and wait for its complete result. The preflight archives stale root-level build update guides while preserving differing copies.
+6. Confirm the full Python suite, strict localization audit, project hygiene audit, Worker protocol audit and Node contract tests pass.
+7. Only after BUILD_TEST.bat succeeds and the test app opens, close it and run BUILD_RELEASE.bat.
+8. In About, verify product version 0.9.9 and Development Build 108.
+9. Test image generation with 2 and 7 images: the progress card must show “Generated N of X” and a percentage from 0% to 100%. Stop a generation mid-run and confirm its sd-cli.exe and Worker descendants exit.
+10. Verify the taskbar icon. If an old pinned shortcut still shows a stale icon, unpin it, launch the newly built EXE directly, then pin the new shortcut.
+
+IMPORTANT
+Do not run BUILD_RELEASE.bat after a failed BUILD_TEST.bat. Build 108 does not delete models, datasets, LoRA, checkpoints, workspaces, chat history or generated media. Windows Job Object and Explorer icon behavior must be verified on the target Windows machine; source-level contracts do not replace that runtime test.

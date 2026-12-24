@@ -1,0 +1,23 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 88
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+WHY THIS UPDATE IS REQUIRED
+Build 87 installed pip==25.3 with pip-tools==7.5.0 in its temporary lock-generator environment. That pair is incompatible: pip 25.3 removed InstallRequirement.use_pep517, which pip-tools 7.5.0 still accessed. Build 88 upgrades only the isolated resolver to pip-tools==7.5.2 while keeping pip==25.3. The generator verifies both installed versions before compiling requirements.lock.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub and wait for managed Worker processes to exit.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the Build 88 ZIP directly into that existing project root, preserving folders and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, logs or chat history.
+5. Run BUILD_TEST.bat from the project root. If dependency lock files are missing or invalid, the script runs tools\generate_build_locks.ps1. The generator creates a temporary resolver environment, installs pip==25.3 and pip-tools==7.5.2, verifies these versions, and compiles runtime/build/test requirements with SHA-256 hashes.
+6. Confirm `requirements.lock` appears in the project root and contains pinned versions and SHA-256 hashes.
+7. Let the full Build Test sequence complete and verify the development app opens. Close it normally. Stop if any test/build check fails.
+8. Only after successful Build Test, run BUILD_RELEASE.bat from the same project root.
+9. After Release succeeds, verify ASKOZERO.exe, installer/portable outputs and existing user data.
+
+The lock generator does not install pip-tools into or modify the sibling training_env; it uses that interpreter only to create a disposable temporary virtual environment.
+
+Build 88 is a full source update, not a prebuilt EXE/MSI. PowerShell 5.1, Cargo/MSVC, Vite production build, PyInstaller Windows, Tauri packaging and NSIS must be verified on the target Windows computer.

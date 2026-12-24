@@ -1,0 +1,21 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 110
+
+PURPOSE
+Build 110 aligns branded Windows ICO packaging across the Tauri NSIS installer and standalone/portable release outputs. Revision R1 corrects the final runtime path lookup: on Windows, Tauri 2.13.1 resource_dir() resolves to the directory containing the main executable; the bundled resource file is therefore loaded from <resource_dir>\resources\icons\ASKOZERO.ico. The standalone/portable Release builder stages the same ICO at resources\icons\ASKOZERO.ico beside ASKOZERO.exe, matching the NSIS resource layout. The copied ICO is SHA-256 verified before any artifacts are published.
+
+The installer hook now fails explicitly if the required branded ICO was not packaged, instead of silently leaving generic shortcut icons. Windows icon diagnostics now distinguish verified HICON slots from verified Shell identity properties. A missing ICO load is retryable; it is no longer permanently cached as an error for the lifetime of the process.
+
+SAFE UPDATE PROCEDURE
+1. Close ASKOZERO AI Hub and all Worker/engine processes.
+2. Back up the project folder: D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract this full source ZIP directly into D:\askozero_ai_hub\ASKOZERO VOL 2 and allow source files to be replaced.
+4. Do NOT delete or overwrite D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, models, datasets, LoRA adapters, checkpoints, workspaces, workflows, chat history, credentials or generated media.
+5. Run BUILD_TEST.bat and wait for its complete result. Confirm the full Python suite, strict localization audit, project hygiene audit, Worker protocol audit and Node contract tests pass.
+6. Only after BUILD_TEST.bat succeeds, run BUILD_RELEASE.bat.
+7. In About, verify product version 0.9.9 and Development Build 110.
+8. For the standalone/root EXE or Portable ZIP, verify that resources\icons\ASKOZERO.ico exists next to ASKOZERO.exe. For the installed build, verify that %INSTALL_DIR%\resources\icons\ASKOZERO.ico exists. The runtime lookup must resolve <directory-containing-ASKOZERO.exe>\resources\icons\ASKOZERO.ico; it must not look for <exe_dir>\icons\ASKOZERO.ico.
+9. Unpin the old generic ASKOZERO taskbar shortcut once. Launch the new app from its newly created Start Menu shortcut, then pin it again. Existing pinned shortcuts are Windows Shell objects and are not rewritten in-place by the app.
+10. Confirm the branded icon in the taskbar, Alt+Tab and window title bar. If it still appears generic, provide [ASKOZERO][WINDOW_ICON] and [ASKOZERO][TASKBAR_IDENTITY] log lines.
+
+IMPORTANT
+Build 110 preserves the Build 108/109 process-tree cancellation and 1–20 image batch progress behavior. It does not modify user data. The preparation environment does not provide Windows Rust/MSVC/NSIS tools, so the real Windows installer, portable package and Explorer appearance must be validated on the target Windows machine via BUILD_TEST.bat and BUILD_RELEASE.bat.

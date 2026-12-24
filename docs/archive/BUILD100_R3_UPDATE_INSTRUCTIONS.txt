@@ -1,0 +1,50 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 100 R3
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+R1 REGRESSION FIX RETAINED
+- The Live Workspace activity search keeps its accessible localized label and hover hint but no longer uses a JSX `placeholder=` attribute. This preserves the legacy Model Manager connection-form contract. Search behavior is unchanged.
+
+R2 GPU BUDGET CORRECTION (RETAINED)
+- Removed the hard-coded 4 GiB maximum from the Media Studio GPU slider. The previous setting was a free-VRAM reserve, not a budget allocated to the engine.
+- Replaced it with a positive managed GPU memory budget. For a DXGI-confirmed RX 580 8 GiB, the slider range is 0–8192 MB. 0 means Auto. When VRAM is unknown, the manual slider ceiling is 8192 MB and the UI explicitly warns that this is not a hardware reading.
+- The hardware recommendation starts near 80% of confirmed VRAM, keeping at least 0.75 GiB headroom.
+- The Worker passes positive `--max-vram` only when the selected engine advertises the option. Legacy negative reserve input remains accepted for older app/worker pairings, but new builds do not send it.
+- Added backward-compatible `vramBudgetGb` configuration with default 0. Existing `vramReserveGb` is retained as a legacy field and is not deleted or rewritten.
+
+R3 GPU UNITS AND DXGI DIAGNOSTICS
+- The GPU budget control now uses integer MB, with 64 MB increments. The 8 GiB manual ceiling is displayed as 8192 MB. 0 remains Auto.
+- Values are stored in the existing `vramBudgetGb` config property for backward compatibility: 1024 MB is converted to 1 GiB when saved/forwarded to the image Worker. No config-schema migration is required.
+- Hardware Inventory now attempts PCI Vendor ID / Device ID matching before normalized adapter names.
+- Each video device row displays a DXGI diagnostic. If RX 580 capacity is still Unknown, copy the entire `DXGI diagnostic` line and include it with your report. It shows whether DXGI failed, enumerated zero adapters, found an adapter but did not match it, or matched a specific PCI ID/capacity.
+- Hardware inventory is not allowed to fabricate a value from the RX 580 product name. Until DXGI confirms capacity, keep the GPU budget at Auto (0); the 8192 MB slider ceiling is only a manual range.
+
+WHAT BUILD 100 CHANGES
+1. Hardware inventory obtains dedicated video memory from DXGI's 64-bit IDXGIAdapter1::GetDesc1 DedicatedVideoMemory field. The 32-bit WMI AdapterRAM remains a diagnostic value and is not trusted at its 4090 MiB saturation boundary. If DXGI cannot confirm the adapter memory, the UI leaves capacity unconfirmed/Auto instead of reporting the WMI cap as real VRAM.
+2. The embedded Live Workspace and detached monitor display the shared Activity Journal instead of a training-only log. Both views provide All, Training, Images, Video, Network/Servers, Voice/Audio and Errors filters plus search. The existing system CPU/RAM/GPU/VRAM metrics remain system-wide metrics; this does not claim per-process CPU/GPU attribution.
+3. Generated image and video previews open a large in-app viewer on click. Images can retry preview loading when the thumbnail is unavailable. The existing inline video controls remain available; the expand action also opens the large viewer with playback controls. Escape and clicking the backdrop close the viewer.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub completely and wait for its managed Worker processes to exit.
+2. Make a separate backup of D:\askozero_ai_hub\ASKOZERO VOL 2 (the current Build 100 R2 source tree). Do not use the installed application folder as the source root.
+3. Extract this full Build 100 source archive directly into D:\askozero_ai_hub\ASKOZERO VOL 2, preserving the folder structure and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, credentials, logs, chat history or generated media.
+5. Run BUILD_TEST.bat from the project root. Let the complete test/build sequence finish. If any stage fails, stop and send the complete output; do not run Release.
+6. If BUILD_TEST completes successfully and the test application opens and remains usable, close it normally.
+7. Only then run BUILD_RELEASE.bat once from the same project root.
+8. After Release succeeds, run the newly produced ASKOZERO.exe beside its generated resources folder.
+
+TARGET-PC ACCEPTANCE
+- Run Hardware Detection and check that Radeon RX 580 Series is reported with approximately 8192 MB and DXGI as the memory source. A WMI-only value around 4095–4096 MiB must not be presented as confirmed total VRAM. If DXGI is unavailable, the value should be Unknown/Auto.
+- Open the embedded Live Workspace and detached monitor. Verify all Activity Journal categories, including image/video and voice/audio, and search by message/task ID. Confirm events appear in both windows while new tasks run.
+- Generate an image and a video. Click the image preview and the video expand action to open the large viewer, test video playback controls, Escape, backdrop close, and file-manager actions.
+- Check the generation log and system metrics during the RX 580 test. Build 100 does not yet provide per-process CPU/GPU attribution; the journal displays task/process events while the resource cards remain system-wide telemetry.
+
+This is a full source package, not a prebuilt Windows EXE/MSI. Preparation-environment checks and unverified Windows-only acceptance are listed in docs/BUILD_100_VERIFICATION.md.
+
+IF VRAM REMAINS UNKNOWN AFTER BUILD 100 R3
+- In Hardware > Video Devices, note the exact memory source shown after pressing Detect: `DXGI: ... MB`, `WMI`, or Unknown. Do not edit the config file manually.
+- In Media Studio, note whether its hardware summary reports a confirmed total or Unknown/Auto and whether the manual-range warning is shown.
+- If Hardware reports Unknown, copy the exact `DXGI diagnostic` line under the Radeon RX 580 entry. The GPU slider should be labeled in MB and allow up to 8192 MB as a manual range; this does not establish physical capacity.

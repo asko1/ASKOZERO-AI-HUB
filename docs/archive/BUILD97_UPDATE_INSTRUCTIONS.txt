@@ -1,0 +1,33 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 97
+FULL SOURCE UPDATE (not a precompiled EXE or installer)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+SAFE UPDATE
+1. Close ASKOZERO AI Hub and all ASKOZERO-managed workers.
+2. Back up the source project folder.
+3. Extract this archive directly into the existing project root and allow source files to be replaced. Do not create a nested folder.
+4. Do NOT delete or replace D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, models, datasets, LoRA adapters, checkpoints, workspaces, generated media, settings or chat history.
+
+BUILD AND TEST ORDER
+1. Run BUILD_TEST.bat from the project root.
+2. Stop and retain the complete output if any TypeScript/Vite, Rust, Python or contract test fails.
+3. Launch the test app only after all automated checks pass.
+4. Verify the embedded and detached Live Workspace at Windows display scales used on the PC (100%, 125%, 150%, and any mixed-DPI second display).
+5. Do not run BUILD_RELEASE.bat until Build Test and the interactive acceptance sequence pass.
+
+LIVE WORKSPACE ACCEPTANCE
+- Resize the embedded panel from wide to narrow and short to tall; cards, controls and headings must not overlap or split ordinary words.
+- Confirm the panel does not change chat/content dimensions.
+- Compact mode must retain four resource values; RAM shows percent plus used/total GB. At narrow widths metrics rearrange into two columns.
+- Long GPU names and metric details must truncate with ellipsis, not push cards wider. Long log paths may wrap inside the scrollable log only.
+- Resize the separate native window. Its minimum inner size is 600 x 360 logical pixels. Full and compact layouts must adapt to its actual client size.
+- Repeat checks with Windows display scaling at 100%, 125% and 150%, and with a second display using a different scale if available.
+- Move the detached window between monitors with different DPI settings. Confirm position and size restore without text overlap.
+- Confirm both windows consume the same metrics/log stream and do not start a second monitor Worker.
+
+BUILD 97 changes the Live Workspace frontend/layout and the detached native window minimum size. It does not modify user data, model weights, training datasets, LoRA adapters, checkpoints, endpoints or chat history.
+
+VERIFICATION BOUNDARY
+See docs/BUILD_97_VERIFICATION.md for checks completed in the preparation environment and checks requiring Windows/MSVC/WebView2 acceptance. This ZIP contains the full source project, not a certified Windows EXE/MSI.

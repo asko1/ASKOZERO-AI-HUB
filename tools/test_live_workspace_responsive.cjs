@@ -1,0 +1,28 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const app = fs.readFileSync(path.join(root, "src/App.tsx"), "utf8");
+const popout = fs.readFileSync(path.join(root, "src/LiveWorkspaceWindow.tsx"), "utf8");
+const css = fs.readFileSync(path.join(root, "src/styles.css"), "utf8");
+const rust = fs.readFileSync(path.join(root, "src-tauri/src/lib.rs"), "utf8");
+
+assert.match(css, /container-name: live-dock;\s*container-type: size/, "embedded dock must be a size query container");
+assert.match(css, /@container live-dock \(max-width: 760px\)/, "embedded dock must switch to a stacked layout at limited width");
+assert.match(css, /@container live-dock \(max-width: 560px\)/, "embedded dock must switch to two metric columns at narrow width");
+assert.match(css, /@container live-dock \(max-height: 300px\)/, "embedded dock must adapt to short heights");
+assert.match(css, /container-name: live-popout;\s*container-type: size/, "detached window must be a size query container");
+assert.match(css, /@container live-popout \(max-width: 620px\)/, "detached window must adapt compact/full metrics to narrow widths");
+assert.match(css, /@container live-popout \(max-height: 440px\)/, "detached window must adapt to short height");
+assert.match(css, /font-size: clamp\(12px, 2cqi, 18px\)/, "detached metric values must scale smoothly with available width");
+assert.match(css, /overflow-wrap: anywhere; word-break: normal/, "long log tokens must stay inside the log without splitting ordinary words");
+assert.match(css, /white-space: nowrap; word-break: normal; overflow-wrap: normal/, "metric labels and values must not break mid-word");
+assert.match(app, /const minWidth = Math\.min\(liveWorkspaceMode === "compact" \? 560 : 520, availableWidth\)/, "embedded resize floor must respect the host size at high OS scaling");
+assert.match(app, /const minHeight = Math\.min\(liveWorkspaceMode === "compact" \? 210 : 260, availableHeight\)/, "embedded resize height floor must respect the host size");
+assert.match(popout, /width: Math\.max\(600, Math\.min\(2400/, "restored detached width must not be smaller than its UI minimum");
+assert.match(popout, /height: Math\.max\(360, Math\.min\(1800/, "restored detached height must not be smaller than its UI minimum");
+assert.match(rust, /\.min_inner_size\(600\.0, 360\.0\)/, "native detached window must enforce the same minimum as its frontend");
+assert.match(css, /\.live-workspace-popout-metric-head strong[^{]*\{[^}]*white-space: nowrap/s, "detached numeric values must remain on one line");
+assert.match(css, /\.live-workspace-popout-log pre[^{]*\{[^}]*overflow-wrap: anywhere/s, "log lines must wrap inside the scrollable log");
+process.stdout.write("Live Workspace responsive contract: 16 assertions passed.\n");

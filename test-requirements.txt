@@ -1,0 +1,2 @@
+# Test-only dependencies. These are not included in the frozen runtime worker.
+pytest>=8.3,<9

@@ -1,0 +1,35 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 95
+FULL SOURCE UPDATE (NOT A PREBUILT EXE/MSI)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+BUILD 95 CHANGES
+- Live Workspace now has Full, Compact and Collapsed modes.
+- Compact mode removes charts, shows CPU/RAM/GPU/VRAM values, includes RAM used/total GB, and places the training journal below the resource row in a 30/70 layout.
+- Full mode retains charts and side-by-side resources/training journal.
+- The panel can be dragged by its header and resized by the lower-right grip; arrow keys resize while the grip is focused.
+- The selected mode and in-app panel bounds are saved locally and restored on next launch.
+- The panel uses the existing monitor Worker. Compact/Full switching does not launch another monitor.
+- Collapsed mode stops monitoring unless the Monitoring page itself is open.
+
+UPDATE ORDER
+1. Close ASKOZERO AI Hub and wait for managed Worker processes to exit.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the Build 95 ZIP directly into that existing project root, preserving folders and allowing source files to be replaced. Do not create an extra nested folder.
+4. Do NOT delete, replace or move D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, model folders, datasets, LoRA adapters, checkpoints, workspaces, endpoint profiles, logs or chat history.
+5. Run BUILD_TEST.bat from the project root.
+6. In the test app, open Live Workspace from the top bar. Verify Compact opens by default, RAM includes used/total GB, switching to Full shows graphs, Collapsed hides the panel, dragging moves it within the main window, resizing changes its dimensions, and mode/geometry survive app restart. Verify chat input remains available in Compact mode. If training is not active, the journal should show the waiting state; do not start a long training run just to test panel layout.
+7. Verify the full Monitoring page still works when Live Workspace is Collapsed, and that only one monitor Worker is active when both views are used in sequence.
+8. If any stage fails, stop and send the complete output. Do not run Release.
+9. Only after every Build Test check succeeds and the application opens, run BUILD_RELEASE.bat from the same project root.
+
+SCOPE BOUNDARY
+- Build 95 includes movable/resizable in-app panel only. A native detached window on a second monitor is intentionally deferred until in-app Windows acceptance succeeds.
+- This is a source update, not a precompiled EXE or installer.
+
+VERIFICATION BOUNDARY
+- Python: 507 passed, 38 subtests passed.
+- Node.js contracts: 12/12; strict localization: 15 locales, 964 UI keys, zero unused keys; Worker IPC and Project Hygiene passed.
+- TypeScript/TSX syntax transpilation passed. Full `tsc -b && vite build` was not run because node_modules are not installed in the preparation environment.
+- Cargo/MSVC, Windows PowerShell, PyInstaller, Tauri packaging and actual Windows runtime/visual acceptance remain target-PC checks through BUILD_TEST.bat.

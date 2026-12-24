@@ -1,0 +1,75 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 99 R3
+FULL SOURCE UPDATE (not a precompiled EXE or installer)
+
+PROJECT ROOT
+D:\askozero_ai_hub\ASKOZERO VOL 2
+
+SAFE UPDATE
+1. Close ASKOZERO AI Hub and all ASKOZERO-managed workers.
+2. Make a backup copy of the complete source project folder before replacing files.
+3. Extract this archive directly into the existing project root above and allow source files to be replaced. Do not create a nested project folder.
+4. The first Build Test/Release preflight safely archives any leftover root-level BUILD98_UPDATE_INSTRUCTIONS.txt. Identical duplicates are removed only after a SHA-256 comparison; differing content is preserved under a separate archive name.
+5. Do NOT delete, move, or replace D:\ASKOZERO_DATA, D:\askozero_ai_hub\training_env, models, datasets, LoRA adapters, checkpoints, workspaces, generated media, settings or chat history.
+6. Do not run any cleanup script against user data as part of this source update.
+
+BUILD AND TEST ORDER
+1. Open the project root and run BUILD_TEST.bat.
+2. Let all automated checks finish. Stop and retain the complete output if TypeScript/Vite, Rust, Python, localization, CSS, Worker protocol, or contract checks report an error.
+3. Do not run BUILD_RELEASE.bat if any check fails. Successful source extraction is not a successful build.
+4. Launch the test app only after all automated checks pass.
+5. Complete the acceptance checks below before running BUILD_RELEASE.bat.
+6. Run BUILD_RELEASE.bat only after automated and manual acceptance pass.
+
+BUILD 99 R3 ACCEPTANCE — MEDIA STUDIO
+ENGINE CONTROLS
+- Confirm the separate Image generation engine and Video generation engine cards are absent from Settings.
+- Open Media Studio and confirm one compact, collapsed-by-default Engine & resources disclosure is visible above the workspace.
+- Switch Image/Video modes and confirm the disclosure shows the matching engine/model or server/workflow settings without duplicate output-folder fields.
+- Confirm engine, model, auxiliary component, endpoint/workflow and output paths remain independently editable and persist after restart.
+- Check that advanced settings and auxiliary model components remain collapsed until requested.
+- Confirm all help dots/native tooltips explain path fields, VRAM reserve, RAM budget, VAE tiling, CPU offload and recommendations.
+- Confirm the compact layout remains usable at narrow window widths and on 100%, 125% and 150% display scaling.
+
+HARDWARE-AWARE RESOURCE CONTROLS
+- Open Media Studio on a machine with one known GPU and confirm the hardware inventory is loaded once without starting continuous monitoring or a duplicate Worker.
+- Confirm GPU memory is not summed across multiple adapters unless the active GPU can be identified by telemetry.
+- Confirm unknown GPU capacity recommends engine-managed/automatic VRAM budgeting (0), not a guessed allocation.
+- Confirm the recommendation uses available host RAM conservatively and applies only when the user chooses Apply recommendation.
+- Confirm the VRAM control is a free-memory reserve, not a claim that memory is allocated to ASKOZERO.
+- Confirm the RAM cap is described as applying only to managed model-weight buffers and is passed only when the selected engine advertises --max-ram.
+- Confirm unsupported options remain under engine control and no backend is inferred from a GPU name.
+- For a server-based video workflow, confirm ASKOZERO clearly states that the configured server/engine controls its own GPU and RAM; local image resource controls must not be presented as controlling a remote video server.
+
+IMAGE GENERATION / EXISTING R2 ACCEPTANCE
+- Configure the existing sd-cli executable and exact model path independently; do not move or duplicate model weights.
+- Verify v1-5-pruned-emaonly-fp16.safetensors is accepted by absolute path and automatic discovery.
+- Verify a model under a OneDrive-named folder is accepted when the file exists and is readable.
+- Verify missing explicitly selected engine/model paths produce actionable diagnostics without silent substitution.
+- Confirm supported engine options are detected; pass --max-vram and --max-ram only when advertised.
+- Confirm only confirmed accelerator OOM errors trigger bounded lower-resolution retries; generic model/file/parameter errors do not.
+- Confirm fallback output is resized to requested dimensions and internal fallback resolution is disclosed; do not represent it as native-resolution detail.
+- Verify prompt, negative prompt, dimensions, steps, CFG, seed, output location, progress, cancellation and diagnostic journal behavior.
+
+BUILD 98 REGRESSION ACCEPTANCE
+ASKO PROTECTOR
+- Confirm no ASKO PROTECTOR page, persistent banner, or extra monitoring window appears.
+- Clear workspace cache and process journal; each action should show its existing localized confirmation once.
+- Double-click a protected action while confirmation is open; a duplicate confirmation must not appear.
+- Delete/copy generated results and add a result to a dataset from its configured output root. Confirm normal in-root operations work.
+- Confirm cache and process-journal cleanup rejects symbolic-link or non-directory roots. Do not change system policy merely to perform an optional symlink check.
+- Confirm paths outside configured generated-media roots are rejected without modifying outside files.
+
+STORAGE
+- Open Settings and About. Confirm data loads on entry and the last successful refresh time is displayed.
+- Keep one page visible for at least 30 seconds; confirm refresh occurs.
+- Switch away and back, minimize/restore or refocus; confirm refresh on return.
+- Use manual refresh. With an inaccessible storage path, confirm the previous valid snapshot and timestamp remain visible after failure; restore the path afterward.
+
+GENERAL
+- Confirm chat history, settings, models, datasets, adapters, checkpoints, generated media and workspace data are intact.
+- Recheck localization on the languages used, including Arabic and Urdu RTL.
+- Watch for duplicate background workers, repeated dialogs and abnormal CPU/RAM/disk activity.
+- Verify existing video, audio, chat, Model Hub, Training Pipeline and Live Workspace workflows remain unchanged.
+
+VERIFICATION BOUNDARY
+See docs/BUILD_99_VERIFICATION.md for checks completed in the preparation environment and checks still requiring Windows/MSVC/WebView2 acceptance. This ZIP contains the full source project, not a certified Windows EXE/MSI.

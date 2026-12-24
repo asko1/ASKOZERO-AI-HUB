@@ -1,0 +1,16 @@
+ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 84 R3
+
+This update adjusts endpoint helper readability and Add Connection button alignment only.
+
+1. Close ASKOZERO.
+2. Back up D:\askozero_ai_hub\ASKOZERO VOL 2.
+3. Extract the patch into D:\askozero_ai_hub\ASKOZERO VOL 2 and allow replacement.
+4. Run BUILD_TEST.bat.
+5. Open the endpoint connection form and confirm:
+   - HTTPS / localhost guidance is visibly larger (8.5px, +1px from 7.5px).
+   - Add Connection button is exactly 33px high, matching the adjacent inputs.
+   - Button is bottom-aligned with the three adjacent input controls and its text/icon are centered.
+6. Check a narrow window; the existing responsive full-width action row remains active.
+
+Do not run BUILD_RELEASE.bat until BUILD_TEST.bat succeeds.
+No database migration or user-data changes are required.
