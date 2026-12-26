@@ -1,0 +1,24 @@
+ASKOZERO AI Hub — GitHub documentation refresh
+
+This package contains full replacement files for the existing repository. It does not contain application source-code changes.
+
+REPLACE these four files in the root of your local repository:
+  README.md
+  CONTRIBUTING.md
+  SECURITY.md
+  .gitignore
+
+GITHUB_ABOUT_AND_TOPICS.txt is a helper for the repository's About text and Topics. Do not upload it unless you want to keep it as an internal note.
+
+IMPORTANT:
+- Keep the existing .git folder. Do not replace or delete it.
+- Do not copy model weights, datasets, LoRA, checkpoints, user data, credentials, or build outputs into the repository.
+- Review GitHub Desktop's Changes list after replacing the files.
+- No LICENSE file is generated. The project owner must choose the license before adding one.
+
+Suggested order:
+1. Back up the current four files.
+2. Extract this package to a temporary folder.
+3. Copy the four replacement files to the root of the local Git repository.
+4. Review the diff and the staged file list in GitHub Desktop.
+5. Commit and push only after confirming that no private data or large model assets are included.

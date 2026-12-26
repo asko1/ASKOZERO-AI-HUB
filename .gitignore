@@ -1,26 +1,71 @@
+# Frontend dependencies and outputs
 node_modules/
 dist/
+coverage/
+
+# Rust and Tauri build output
 src-tauri/target/
+
+# Python environments and caches
 .venv/
 venv/
 __pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 *.py[cod]
+
+# Logs and local runtime state
 *.log
+logs/
+
+# Local secrets and credentials
 .env
 .env.*
 !.env.example
+*.pem
+*.pfx
+*.key
+*.token
+credentials.json
+secrets/
+.secrets/
+
+# Local model assets (never commit downloaded weights)
+*.gguf
+*.ggml
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.tflite
+*.weights
+pytorch_model*.bin
+model-*.bin
+
+# Common user-owned data/output folders at repository root
+/models/
+/datasets/
+/checkpoints/
+/loras/
+/generated/
+/outputs/
+/Training/
+/training_data/
+
+# OS/editor files
 .DS_Store
 Thumbs.db
+Desktop.ini
 
-
+# ASKOZERO generated build/package files
 .build/
 python/runtime_bundle/*
 !python/runtime_bundle/README.txt
 *.part
 *.tmp
-
 /release/
-tsconfig.tsbuildinfo
 resources/
 ASKOZERO.exe
 ASKOZERO_Setup.exe
@@ -28,5 +73,5 @@ ASKOZERO_Portable.zip
 SHA256SUMS.txt
 python/build-dist/
 python/build-work/
-
+tsconfig.tsbuildinfo
 .requirements.lock.generated-*
