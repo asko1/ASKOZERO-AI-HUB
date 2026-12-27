@@ -19,6 +19,13 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from training_environment import (
+    ensure_managed_training_runtime,
+    resolve_bundled_training_python,
+    training_python_environment,
+    training_site_packages,
+)
+
 TRUSTED_DOMAINS = (
     "python.org", "docs.python.org", "developer.mozilla.org", "github.com",
     "huggingface.co", "pytorch.org", "wikipedia.org", "ru.wikipedia.org",
@@ -1060,38 +1067,66 @@ def prepare_training_dataset_jsonl(dataset_path: str | Path, workspace: str | Pa
     return str(target)
 
 
-def resolve_training_python(requested: str = "", base_model: str = "", workspace: str | Path | None = None) -> str:
-    """Resolve a dedicated user ML interpreter without using a frozen worker executable."""
-    if requested.strip():
+def _is_legacy_training_env_path(value: str) -> bool:
+    normalized = str(value or "").replace("\\", "/").lower()
+    return "training_env" in [part for part in normalized.split("/") if part]
+
+
+def resolve_training_python(
+    requested: str = "", base_model: str = "", workspace: str | Path | None = None,
+    *, allow_system: bool = True,
+) -> str:
+    """Resolve an explicitly selected interpreter or ASKOZERO's bundled runtime.
+
+    Installed/frozen builds require the bundled interpreter for the Native Trainer.
+    Source/developer runs may fall back to a model-adjacent training_env for legacy
+    workflows, but this path is never required or searched by an installed release.
+    """
+    if requested.strip() and not _is_legacy_training_env_path(requested):
         candidate = Path(requested.strip()).expanduser()
         return str(candidate.resolve()) if candidate.is_file() else ""
-    candidates: list[Path] = []
-    if base_model.strip():
-        model_path = Path(base_model).expanduser()
-        if model_path.exists():
+
+    bundled = resolve_bundled_training_python()
+    if bundled:
+        return bundled
+
+    # Legacy developer-only fallback. A frozen/installed app must never depend on
+    # an arbitrary Python environment beside a model folder or in the source tree.
+    if not getattr(sys, "frozen", False):
+        candidates: list[Path] = []
+        if base_model.strip():
+            model_path = Path(base_model).expanduser()
             try:
-                root = model_path.resolve().parent
-                candidates.extend([root / "training_env" / "Scripts" / "python.exe", root.parent / "training_env" / "Scripts" / "python.exe"])
+                model_root = model_path.resolve().parent
+                candidates.extend((
+                    model_root / "training_env" / "Scripts" / "python.exe",
+                    model_root.parent / "training_env" / "Scripts" / "python.exe",
+                ))
             except OSError:
                 pass
-    if workspace:
-        work = Path(workspace).expanduser()
-        candidates.extend([work / "training_env" / "Scripts" / "python.exe", work.parent / "training_env" / "Scripts" / "python.exe"])
-    if os.name == "nt":
-        candidates.extend([Path.home() / "training_env" / "Scripts" / "python.exe"])
-    for candidate in candidates:
-        try:
-            if candidate.is_file():
-                return str(candidate.resolve())
-        except OSError:
-            continue
-    if not getattr(sys, "frozen", False) and sys.executable and "WindowsApps" not in sys.executable:
-        return sys.executable
-    return shutil.which("python") or shutil.which("python3") or ""
+        if workspace:
+            work = Path(workspace).expanduser()
+            candidates.extend((
+                work / "training_env" / "Scripts" / "python.exe",
+                work.parent / "training_env" / "Scripts" / "python.exe",
+            ))
+        for candidate in candidates:
+            try:
+                if candidate.is_file():
+                    return str(candidate.resolve())
+            except OSError:
+                continue
+        if sys.executable and Path(sys.executable).is_file() and "WindowsApps" not in sys.executable:
+            return sys.executable
+
+    if allow_system:
+        return shutil.which("python") or shutil.which("python3") or ""
+    return ""
 
 
 def inspect_training_python(
     python_executable: str, extra_required: tuple[str, ...] = (), *, native_requirements: bool = True,
+    extra_paths: tuple[str | Path, ...] = (),
 ) -> dict:
     """Inspect package metadata in the selected environment; never installs or mutates packages."""
     native = ("torch", "transformers", "peft", "safetensors", "accelerate") if native_requirements else ()
@@ -1130,6 +1165,16 @@ def inspect_training_python(
             "capture_output": True, "text": True, "encoding": "utf-8",
             "errors": "replace", "timeout": 40, "check": False,
         }
+        probe_env = os.environ.copy()
+        paths = [str(Path(item).expanduser()) for item in extra_paths if str(item).strip()]
+        if paths:
+            existing_pythonpath = probe_env.get("PYTHONPATH", "")
+            probe_env["PYTHONPATH"] = os.pathsep.join(paths + ([existing_pythonpath] if existing_pythonpath else []))
+            existing_managed = probe_env.get("ASKOZERO_TRAINING_SITE_PACKAGES", "")
+            probe_env["ASKOZERO_TRAINING_SITE_PACKAGES"] = os.pathsep.join(
+                paths + ([existing_managed] if existing_managed else [])
+            )
+        probe_options["env"] = probe_env
         if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
             probe_options["creationflags"] = subprocess.CREATE_NO_WINDOW
         completed = subprocess.run([python_executable, "-c", probe], **probe_options)
@@ -1190,8 +1235,10 @@ def inspect_native_training_engine(
     training_python: str, base_model: str, dataset_path: str,
     workspace: str | Path | None = None, environment: dict | None = None,
 ) -> dict:
-    python_path = resolve_training_python(training_python, base_model, workspace)
-    environment = environment or inspect_training_python(python_path)
+    use_managed_runtime = not training_python.strip() or _is_legacy_training_env_path(training_python)
+    python_path = resolve_training_python("" if use_managed_runtime else training_python, base_model, workspace, allow_system=False)
+    managed_site = (training_site_packages(workspace),) if workspace and use_managed_runtime else ()
+    environment = environment or inspect_training_python(python_path, extra_paths=managed_site)
     model = {"exists": False, "valid": False, "modelType": "", "architectures": [], "error": ""}
     model_path = Path(base_model).expanduser() if base_model else None
     if model_path and model_path.is_dir():
@@ -1257,15 +1304,29 @@ class TrainingEngineRegistry:
     @staticmethod
     def inspect_selected(pipeline_path: str, training_python: str, base_model: str,
                          dataset_path: str, workspace: str | Path | None = None) -> dict:
-        python_path = resolve_training_python(training_python, base_model, workspace)
         pipeline_text = str(pipeline_path or "").strip()
         if not pipeline_text:
-            environment = inspect_training_python(python_path)
+            use_managed_runtime = not training_python.strip() or _is_legacy_training_env_path(training_python)
+            python_path = resolve_training_python("" if use_managed_runtime else training_python, base_model, workspace, allow_system=False)
+            managed_site = (training_site_packages(workspace),) if workspace and use_managed_runtime else ()
+            model_selected = bool(base_model.strip() and Path(base_model).expanduser().is_dir())
+            dataset_selected = bool(dataset_path.strip() and Path(dataset_path).expanduser().is_file())
+            # Prepare only when the bundled interpreter and both user inputs exist.
+            # This avoids side effects in source-only inspection/mocked environments,
+            # while the installed app can prepare its managed packages on first check.
+            if (
+                use_managed_runtime and workspace and model_selected and dataset_selected
+                and python_path and Path(python_path).is_file()
+            ):
+                python_path = ensure_managed_training_runtime(workspace, python_path, callback=None)
+            environment = inspect_training_python(python_path, extra_paths=managed_site)
             engine = inspect_native_training_engine(python_path, base_model, dataset_path, workspace, environment=environment)
             return {
                 "qlora": False, "resume": True, "flags": [],
                 "methodChoices": ["LoRA"], "optimizerChoices": ["AdamW"], "engine": engine,
             }
+
+        python_path = resolve_training_python(training_python, base_model, workspace, allow_system=True)
 
         pipeline = Path(pipeline_text).expanduser().resolve()
         if not pipeline.is_file() or pipeline.suffix.lower() not in {".py", ".pyw"}:
@@ -1416,7 +1477,7 @@ class ModelTrainingLauncher:
         with self._lock:
             return self._proc is not None and self._proc.poll() is None
 
-    def _run_cmd_stream(self, cmd: list[str], work_dir: Path, label: str, log_cb=None) -> int:
+    def _run_cmd_stream(self, cmd: list[str], work_dir: Path, label: str, log_cb=None, env: dict[str, str] | None = None) -> int:
         run_kwargs: dict = {
             "cwd": str(work_dir),
             "stdout": subprocess.PIPE,
@@ -1424,6 +1485,8 @@ class ModelTrainingLauncher:
             "text": True,
             "errors": "replace",
         }
+        if env is not None:
+            run_kwargs["env"] = env
         if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
             run_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
 
@@ -1497,10 +1560,19 @@ class ModelTrainingLauncher:
         if not dataset.get("valid") or int(dataset.get("examples", 0)) < min_samples:
             raise ValueError(dataset.get("error") or f"Dataset has {dataset.get('examples', 0)} valid examples; {min_samples} are required.")
         dataset_runtime_path = prepare_training_dataset_jsonl(dataset_path, self.base_dir)
-        python_bin = resolve_training_python(str(settings.get("training_python", "")), model_path, self.base_dir)
-        environment = inspect_training_python(python_bin)
+        configured_training_python = str(settings.get("training_python", "")).strip()
+        use_managed_runtime = not configured_training_python or _is_legacy_training_env_path(configured_training_python)
+        python_bin = resolve_training_python("" if use_managed_runtime else configured_training_python, model_path, self.base_dir, allow_system=False)
+        if use_managed_runtime:
+            python_bin = ensure_managed_training_runtime(self.base_dir, python_bin or None, callback=log_cb)
+            managed_site = (training_site_packages(self.base_dir),)
+            process_environment = training_python_environment(self.base_dir)
+        else:
+            managed_site = ()
+            process_environment = os.environ.copy()
+        environment = inspect_training_python(python_bin, extra_paths=managed_site)
         if not environment.get("available"):
-            raise RuntimeError(environment.get("error") or "The selected Python environment is missing required ML libraries.")
+            raise RuntimeError(environment.get("error") or "The ASKOZERO-managed Python environment is missing required ML libraries.")
         model_info = inspect_native_training_engine(python_bin, model_path, dataset_runtime_path, self.base_dir, environment=environment)
         if not model_info.get("ready"):
             raise RuntimeError(model_info.get("model", {}).get("error") or model_info.get("details") or "Native Trainer cannot use this model.")
@@ -1573,11 +1645,14 @@ class ModelTrainingLauncher:
             log_cb(f"[TRAIN] Model: {model_path} · {model_info.get('model', {}).get('modelType', 'unknown')}")
             log_cb(f"[TRAIN] Dataset: {dataset.get('examples')} valid examples · {dataset.get('format')}")
             log_cb(f"[TRAIN] Output: {output_dir}")
-        return self._run_cmd_stream(cmd, self.base_dir, "ASKOZERO Native Trainer", log_cb=log_cb)
+        return self._run_cmd_stream(cmd, self.base_dir, "ASKOZERO Native Trainer", log_cb=log_cb, env=process_environment)
 
     def _launch_external_training(self, settings: dict, pipeline: Path, log_cb=None) -> int:
         source = read_training_pipeline_source(pipeline)
-        python_bin = resolve_training_python(str(settings.get("training_python", "")), str(settings.get("base_model", "")), self.base_dir)
+        python_bin = resolve_training_python(
+            str(settings.get("training_python", "")), str(settings.get("base_model", "")), self.base_dir,
+            allow_system=True,
+        )
         if not python_bin:
             raise RuntimeError("No valid Python interpreter was found for the external training engine.")
         manifest = read_external_trainer_manifest(pipeline)

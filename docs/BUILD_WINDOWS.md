@@ -1,45 +1,18 @@
-# Сборка ASKOZERO AI Hub 0.9.9 для Windows
+# Windows build and installation — ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R10
 
-## Поддерживаемая среда сборки
+## For end users
+Download and run only `ASKOZEROAIHub_Setup.exe`. Choose the program installation directory in Setup, then launch ASKOZERO from the installed shortcut. On first launch, explicitly select the separate user-data folder. Rust, Cargo, Node.js, Python, MSVC and NSIS are not required on an end-user PC.
 
-- Windows 10/11 x64.
-- Node.js 22.12 или новее и npm 10.8 или новее.
-- Rust stable 1.94 или новее, Cargo и target `x86_64-pc-windows-msvc`.
-- Visual Studio Build Tools с workload **Desktop development with C++** и Windows SDK.
-- Python 3.11–3.13 x64.
-- WebView2 Runtime.
-- NSIS 3.x для сборки установщика.
+## For developers
+- Supported host: Windows 10/11 x64.
+- Build tools: Node.js 22.12+, Rust stable/MSVC x64, Visual Studio C++ Build Tools, a normal Python 3.11–3.13 build interpreter, and NSIS 3.x. The Release script stages the separate app-local Python runtime automatically; a sibling training_env is not needed.
+- `BUILD_TEST.bat` is a developer-only validation command; it is not part of the end-user installer.
+- `BUILD_RELEASE.bat` builds the frozen Worker and frontend, runs validation, creates one NSIS Setup, silently installs that exact Setup into an isolated temporary folder, and verifies the installed Worker protocol before publishing.
+- Release output: `release\windows-x64\ASKOZEROAIHub_Setup.exe` and `release\windows-x64\SHA256SUMS.txt` only.
+- The release build is blocked if the Worker, app-local CPython 3.13.17 runtime, Native LoRA Trainer, compute backend registry, LoRA adapter utility or branded icon is missing from the installed package.
+- After the Setup smoke test passes, generated Rust, frontend and PyInstaller intermediates are cleaned. Source, `node_modules` and user data are kept. Native training uses an app-managed runtime under the selected data workspace; a sibling `training_env` is not required.
 
-Rust 1.94 — минимальная версия, необходимая используемому Tauri Opener plugin. Сборочные сценарии проверяют этот порог до запуска Cargo.
+`index.html`, `BUILD_TEST.bat`, `BUILD_RELEASE.bat` and other developer files remain source-only. START_ASKOZERO_WITH_DIAGNOSTICS.bat/.ps1 are developer-only startup-recovery tools; they are not included in the installer because they are useful when the application window cannot open. A Portable ZIP and a separate downloadable app EXE are not produced.
 
-## Проверочный запуск
-
-1. Распакуйте весь исходный архив в отдельную папку. Не распаковывайте исходники поверх старой версии.
-2. Установите Node.js/npm, Rust stable, Visual Studio Build Tools и совместимый Python.
-3. Запустите `BUILD_TEST.bat`.
-4. Сценарий проверит окружение, создаст `.venv`, подготовит Python-зависимости, запустит тесты, соберёт frontend и выполнит dev-запуск Tauri.
-5. Для остановки тестового приложения используйте Ctrl+C в открытой консоли.
-
-`BUILD_TEST.bat` предназначен разработчику. Пользователь готового приложения не должен запускать его.
-
-## Release-сборка
-
-1. Запустите `BUILD_RELEASE.bat` из корня проекта.
-2. Сборщик проверит Node/npm, Rust/MSVC, Python и NSIS.
-3. NSIS ищется через PATH, стандартные каталоги, реестр и известные каталоги установки. При отсутствии NSIS сборщик может предложить установку через winget, после чего повторно проверяет наличие `makensis.exe`.
-4. Сценарий создаёт автономный Python worker через PyInstaller, запускает тесты, собирает Tauri приложение и NSIS bundle.
-5. После успешной сборки ожидаются `ASKOZERO.exe`, папка `resources`, `ASKOZERO_Setup.exe`, `ASKOZERO_Portable.zip` и `SHA256SUMS.txt` в корне проекта.
-
-EXE нельзя отделять от соседней папки `resources`. Для переноса используйте полный `ASKOZERO_Portable.zip`. Для обычной установки запускайте `ASKOZERO_Setup.exe`.
-
-## Внешние компоненты
-
-Исходный архив не содержит веса моделей, пользовательские endpoints, ComfyUI, whisper.cpp, Piper, image-generation бинарники, training pipeline или датасеты. Их пользователь устанавливает и настраивает отдельно.
-
-## Tauri Opener
-
-Открытие источников найденных объектов выполняется через `@tauri-apps/plugin-opener` и Rust plugin `tauri-plugin-opener`. Разрешены только HTTPS-ссылки на Hugging Face, GitHub, Python.org и FFmpeg, заданные в `src-tauri/capabilities/default.json`. Официальная документация: <https://v2.tauri.app/plugin/opener/>.
-
-## Важные ограничения
-
-Успешные Python-тесты не заменяют полноценную Windows-проверку. Перед распространением обязательны frontend build, Cargo tests, PyInstaller, NSIS, установка на чистую Windows, обновление поверх существующей установки и проверка ключевых пользовательских сценариев.
+## Verification boundary
+A source-only check is not proof of a Windows installer. Release status is confirmed only by a successful Windows MSVC/NSIS build and the post-install Worker smoke test.

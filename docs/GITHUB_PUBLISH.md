@@ -1,50 +1,28 @@
-# Публикация ASKOZERO AI Hub на GitHub
+# GitHub publishing — ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R10
 
-## 1. Создание репозитория
+## Update the existing repository
+Use the existing local repository in GitHub Desktop. Replace/merge source files from this release but preserve `.git`. Do not create a second repository. Review Changes before committing; never add user data, model weights, credentials, local caches, `.venv`, `node_modules`, `src-tauri/target` or generated Worker bundles.
 
-1. Создайте на GitHub пустой репозиторий `ASKOZERO-AI-Hub`.
-2. Для первого push не добавляйте автоматически README, LICENSE или `.gitignore`: они уже подготовлены в исходном проекте.
-3. Распакуйте исходный архив и откройте CMD/PowerShell в корне проекта.
+## Create the Windows installer on GitHub Actions
+1. Commit and push the source update to the existing repository.
+2. Open the repository on GitHub and select **Actions**.
+3. Choose **ASKOZERO Windows release**, then **Run workflow** and the branch you just pushed.
+4. Wait for the Windows x64 build to finish green. The job builds the frozen Worker and app, creates the NSIS Setup, silently installs that exact Setup into a temporary directory, and verifies the installed Worker protocol and required resources.
+5. Only after every check passes, the workflow creates a GitHub Pre-Release. Download the single `ASKOZEROAIHub_Setup.exe` asset from Releases. `SHA256SUMS.txt` is an optional integrity file, not another installer.
 
-```powershell
-git init
-git add .
-git status
-git commit -m "Initial ASKOZERO AI Hub source"
-git branch -M main
-git remote add origin https://github.com/USERNAME/ASKOZERO-AI-Hub.git
-git push -u origin main
-```
+The GitHub runner is the build machine; end users do not need Rust, Cargo, Node.js, Python, MSVC, NSIS, PowerShell or a server. Their installation is fully local after downloading the Setup, except that WebView2 may need an internet repair if absent or outdated.
 
-Перед `git commit` внимательно проверьте `git status`: не должны попасть `.env`, API keys, личные логи, веса моделей, `.venv`, `node_modules`, `release/`, `src-tauri/target/` или сгенерированный `python/runtime_bundle/az_worker/`.
+## Build artifact
+The CI artifact is named `ASKOZERO-Windows-x64-Setup` and contains the one Setup file plus its checksum.
 
-## 2. Описание и темы репозитория
+## What is published
+Exactly one user-facing executable: `ASKOZEROAIHub_Setup.exe`. No Portable ZIP, duplicate standalone app EXE, diagnostic launcher or developer BAT is published.
 
-Suggested description:
+## Local Windows build (developers only)
+A developer may run `BUILD_TEST.bat` and `BUILD_RELEASE.bat` on a supported Windows x64 build machine. The release is not publishable unless the installed-package smoke test passes.
 
-> ASKOZERO AI Hub — Windows desktop workspace for local and remote AI models, runtime configuration, and AI tools.
+## Metadata and release notes
+Edit `release_manifest.json` as the single source of version identity, installer filename, summary and highlights. Run `python tools/update_release_metadata.py --write` and then `--check` before committing. README, changelog, About labels and GitHub release description are generated from that manifest.
 
-Topics: `local-ai`, `llm`, `model-management`, `tauri`, `rust`, `react`, `windows`, `desktop-app`.
-
-## 3. Проверка и публикация EXE
-
-1. Откройте вкладку **Actions**.
-2. Запустите **ASKOZERO Windows release** через **Run workflow**.
-3. Дождитесь успешного завершения job `build-windows-x64`.
-4. Скачайте artifact `ASKOZERO-Windows-x64` и проверьте `SHA256SUMS.txt`.
-5. Для создания GitHub Release создайте и отправьте тег `v0.9.9`. Workflow соберёт Windows x64 и прикрепит EXE-файлы и контрольные суммы к Release.
-
-Альтернатива: на Windows x64 с установленными инструментами сборки запустите `BUILD_RELEASE.bat`. Результаты появятся в корне проекта: `ASKOZERO.exe`, `ASKOZERO_Setup.exe`, `ASKOZERO_Portable.zip` и `SHA256SUMS.txt`.
-
-## 4. Лицензия
-
-До публичного распространения выберите лицензию и добавьте соответствующий `LICENSE`. Не называйте проект open source, пока лицензия не выбрана. Если пока не хотите разрешать повторное использование, явно укажите собственные условия распространения.
-
-## 5. Перед каждым релизом
-
-- Проверьте README и скриншоты на отсутствие личных путей и токенов.
-- Запустите Python и compatibility tests.
-- Убедитесь, что GitHub Windows workflow прошёл до конца.
-- Проверьте установщик на чистой Windows VM/учётной записи, где не установлены Python и Node.js.
-- Проверьте первый запуск, Model Hub online/offline, оценку модели и запуск worker.
-- Прикрепите SHA-256 и заметки о известных ограничениях.
+## Security before push
+Review GitHub Desktop Changes for `.env`, API keys, personal paths, logs, local user data, model weights, training datasets, credentials, `.venv`, `node_modules`, `src-tauri/target` and generated Worker binaries. Keep local-only artifacts out of the repository.

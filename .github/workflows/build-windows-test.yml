@@ -90,7 +90,7 @@ jobs:
         run: node tools/run_node_contract_tests.cjs
 
       - name: Compile Python sources
-        run: python -m compileall -q python
+        run: python tools/check_python_sources.py
 
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml

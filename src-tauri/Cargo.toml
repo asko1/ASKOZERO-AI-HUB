@@ -26,3 +26,10 @@ rusqlite = { version = "0.32.1", features = ["bundled"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6.2"
+
+# Keep the user-facing Windows executable compact without changing capabilities.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

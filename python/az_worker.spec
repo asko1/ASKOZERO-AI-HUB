@@ -7,7 +7,11 @@ WORKER = ROOT / "python" / "az_worker.py"
 
 # Headless image and training modules are imported on demand by az_worker.
 datas = []
-for module_name in ("launch_config_evaluator.py", "compute_backends.py", "image_runtime.py", "training_runtime.py", "native_lora_trainer.py"):
+# The worker imports evaluator/image/training modules from the PYZ archive via
+# hiddenimports below. Only these two files must remain physical data files:
+# native_lora_trainer.py is executed by the user's training Python, and it imports
+# compute_backends.py from the adjacent directory.
+for module_name in ("compute_backends.py", "native_lora_trainer.py"):
     source = ROOT / "python" / module_name
     if source.is_file():
         datas.append((str(source), "python"))
@@ -18,6 +22,7 @@ hiddenimports = [
     "image_runtime",
     "compute_backends",
     "training_runtime",
+        "training_environment",
     "requests.adapters",
     "requests_toolbelt",
     "pypdf",
@@ -47,7 +52,7 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest", "unittest", "IPython", "matplotlib", "scipy", "torch", "transformers"],
+    excludes=["pytest", "unittest", "IPython", "matplotlib", "scipy", "torch", "transformers", "tkinter", "test", "pydoc_data"],
     noarchive=False,
 )
 pyz = PYZ(analysis.pure)

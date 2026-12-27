@@ -9,6 +9,7 @@ import { loadAppState, saveAppConfig, subscribe } from "./bridge";
 import { audioBlobToWavBase64 } from "./audio";
 import { MODEL_ADAPTERS, getModelAdapter } from "./adapters";
 import { APP_LANGUAGE_OPTIONS, formatAppDateTime, formatAppMessage, formatAppNumber, formatAppTime, normalizeAppMessageCount, getAppCopy, getAppDirection, getAppShellCopy, getAppSidebarCopy, getIntlLocale } from "./localization";
+import { getThemeUiCopy } from "./theme_localization";
 import { getAppUiCopy } from "./ui_localization";
 import LiveWorkspaceWindow from "./LiveWorkspaceWindow";
 import { getAssistantPromptForLanguage } from "./assistant_prompt_localization";
@@ -20,7 +21,7 @@ import { isWorkerEnvelope, parseWorkerStatusEvent } from "./worker_protocol";
 import { getDiscoveredLlmProfileDraft } from "./model_discovery";
 import { requestProtectorApproval } from "./asko_protector";
 import { getVramBudgetSliderMaxMb, recommendMediaResources } from "./media_resources";
-import { APP_DEVELOPMENT_BUILD } from "./build_info";
+import { APP_DEVELOPMENT_BUILD, APP_VERSION } from "./build_info";
 import { IMAGE_BACKEND_OPTIONS, normalizeComputeBackend } from "./compute_backends";
 
 
@@ -738,6 +739,7 @@ function MainApp() {
   const [qaStatus, setQaStatus] = useState<QaStatusReport | null>(null);
   const [chatStore] = useState(loadChatStore);
   const [historyReady, setHistoryReady] = useState(!isTauriRuntime());
+  const historyLoadedRootRef = useRef("");
   const chatSaveTimerRef = useRef<number | null>(null);
   const [chatThreads, setChatThreads] = useState<ChatThread[]>(chatStore.threads);
   const [activeConversationId, setActiveConversationId] = useState(chatStore.activeId);
@@ -839,6 +841,7 @@ function MainApp() {
   const [storageLastSuccessfulAt, setStorageLastSuccessfulAt] = useState<number | null>(null);
   const storageRefreshInFlightRef = useRef(false);
   const [dataRoot, setDataRoot] = useState("");
+  const [dataRootResolved, setDataRootResolved] = useState(!isTauriRuntime());
   const [hardwareLoading, setHardwareLoading] = useState(false);
   const [deepMode, setDeepMode] = useState(false);
   const [toast, setToast] = useState<{ message: string; kind: "info" | "success" | "error" } | null>(null);
@@ -1210,10 +1213,21 @@ function MainApp() {
   }, [notify, storageBusy, ui.storageInfoFailed]);
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime()) { setDataRootResolved(true); return; }
     let cancelled = false;
-    void invoke<string>("get_data_root").then((path) => { if (!cancelled) setDataRoot(path); })
-      .catch((error) => console.warn("[ASKOZERO] Could not read data root:", error));
+    void invoke<string>("get_data_root").then((path) => {
+      if (cancelled) return;
+      const selectedRoot = typeof path === "string" ? path.trim() : "";
+      setDataRoot(selectedRoot);
+      setDataRootResolved(true);
+      if (!selectedRoot) setSetupOpen(true);
+    }).catch((error) => {
+      if (cancelled) return;
+      console.warn("[ASKOZERO] Could not read the explicitly selected data root:", error);
+      setDataRoot("");
+      setDataRootResolved(true);
+      setSetupOpen(true);
+    });
     return () => { cancelled = true; };
   }, [invoke]);
 
@@ -1286,7 +1300,7 @@ function MainApp() {
   }, []);
 
   useEffect(() => {
-    if (isLoading || !isTauriRuntime() || !documentVisible) return;
+    if (isLoading || !isTauriRuntime() || !dataRootResolved || !dataRoot.trim() || !documentVisible) return;
     let cancelled = false;
     let inFlight = false;
     const refresh = async () => {
@@ -1303,7 +1317,7 @@ function MainApp() {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [isLoading, documentVisible]);
+  }, [isLoading, dataRootResolved, dataRoot, documentVisible]);
 
   useEffect(() => {
     const handleMouseButtons = (event: MouseEvent) => {
@@ -1656,7 +1670,16 @@ function MainApp() {
 
   useEffect(() => {
     if (!isTauriRuntime()) { setHistoryReady(true); return; }
+    if (!dataRootResolved) return;
+    if (!dataRoot.trim()) {
+      // Do not load or persist chat history until the user explicitly selects a data folder.
+      historyLoadedRootRef.current = "";
+      setHistoryReady(false);
+      return;
+    }
     let mounted = true;
+    historyLoadedRootRef.current = "";
+    setHistoryReady(false);
     invoke<{threads:ChatThread[];activeId:string}>("load_chat_history")
       .then((history) => {
         if (!mounted || !Array.isArray(history.threads)) return;
@@ -1671,17 +1694,19 @@ function MainApp() {
             setSummarizedMessageCount(requested.summarizedCount || 0);
           }
         } else if (chatStore.threads.length > 0) {
-          // One-time migration from alpha's WebView localStorage into durable ASKOZERO_DATA.
+          // One-time migration from alpha's WebView localStorage only after a user-selected root exists.
           void invoke("save_chat_history", { history: { threads: chatStore.threads, activeId: chatStore.activeId } });
         }
+        historyLoadedRootRef.current = dataRoot;
       })
       .catch((error) => { if (mounted) notify(formatAppMessage(ui.chatHistoryLoadFailed, { error: getBackendErrorMessage(error, configRef.current.language) })); })
-      .finally(() => { if (mounted) setHistoryReady(true); });
+      .finally(() => { if (mounted && historyLoadedRootRef.current === dataRoot) setHistoryReady(true); });
     return () => { mounted = false; };
-  }, [chatStore, notify, ui.chatHistoryLoadFailed]);
+  }, [chatStore, dataRoot, dataRootResolved, invoke, notify, ui.chatHistoryLoadFailed]);
 
   useEffect(() => {
     if (!historyReady) return;
+    if (isTauriRuntime() && (!dataRoot.trim() || historyLoadedRootRef.current !== dataRoot)) return;
     const snapshot = { threads: chatThreads, activeId: activeConversationId };
     const persist = () => {
       if (isTauriRuntime()) {
@@ -1694,7 +1719,7 @@ function MainApp() {
     if (chatSaveTimerRef.current !== null) window.clearTimeout(chatSaveTimerRef.current);
     chatSaveTimerRef.current = window.setTimeout(persist, 500);
     return () => { if (chatSaveTimerRef.current !== null) window.clearTimeout(chatSaveTimerRef.current); };
-  }, [chatThreads, activeConversationId, historyReady, notify, ui.browserStorageFullMessage, ui.chatHistorySaveFailed]);
+  }, [chatThreads, activeConversationId, dataRoot, historyReady, notify, ui.browserStorageFullMessage, ui.chatHistorySaveFailed]);
 
   useEffect(() => {
     if (chatAtBottomRef.current) {
@@ -1943,27 +1968,11 @@ function MainApp() {
     if (!selected) return;
     setStorageBusy(true);
     try {
-      const path = await invoke<string>("set_data_root", { selectedPath: selected });
-      setDataRoot(path);
-      // Reload persisted settings, journal and chat history from the newly active root.
-      const snapshot = await loadAppState(configRef.current.language);
-      configRef.current = snapshot.config;
-      setConfig(snapshot.config);
-      setJournal(snapshot.journal);
-      const history = await invoke<{threads:ChatThread[];activeId:string}>("load_chat_history");
-      if (Array.isArray(history.threads)) {
-        const valid = history.threads.filter((thread) => thread && typeof thread.id === "string" && Array.isArray(thread.messages));
-        if (valid.length) {
-          const active = valid.find((thread) => thread.id === history.activeId) ?? valid[0];
-          setChatThreads(valid);
-          setActiveConversationId(active.id);
-          setMessages(active.messages);
-          setActiveConversationSummary(active.summary || "");
-          setSummarizedMessageCount(active.summarizedCount || 0);
-        }
-      }
-      await refreshStorageInfo({ force: true, quiet: true });
-      notify(ui.dataRootChanged, "success");
+      // This only stages the explicitly selected folder. The next process starts
+      // without a WebView, migrates the old profile/data, commits the path and
+      // starts the final process with every Tauri directory redirected.
+      await invoke<string>("set_data_root", { selectedPath: selected });
+      await invoke<void>("restart_application");
     } catch (error) {
       notify(getBackendErrorMessageWithDetail(error, configRef.current.language), "error");
     } finally {
@@ -2065,6 +2074,10 @@ function MainApp() {
 
   const completeFirstRun = useCallback(async (skipEngine = false) => {
     if (setupSaving || setupStartLockRef.current) return;
+    if (isTauriRuntime() && !dataRoot.trim()) {
+      notify(ui.dataRootRequired, "error");
+      return;
+    }
     setupStartLockRef.current = true;
     const selectedEngine = skipEngine ? "none" : setupEngine;
     setSetupSaving(true);
@@ -2122,7 +2135,7 @@ function MainApp() {
       setupStartLockRef.current = false;
       setSetupSaving(false);
     }
-  }, [notify, persistConfig, setupEngine, setupEndpoint, setupLanguage, setupProfileName, setupSaving, setupWorkspace, ui.firstRunSetupSaved, ui.modelEndpointAddressRequired, ui.setupFailed]);
+  }, [dataRoot, notify, persistConfig, setupEngine, setupEndpoint, setupLanguage, setupProfileName, setupSaving, setupWorkspace, ui.dataRootRequired, ui.firstRunSetupSaved, ui.modelEndpointAddressRequired, ui.setupFailed]);
 
   const addChatFiles = useCallback(async (paths: string[]) => {
     const current = new Map(attachments.map((item) => [item.path, item]));
@@ -3167,7 +3180,7 @@ function MainApp() {
   const trainingStatusLabel = trainingStatus === "ready" ? ui.trainingStatusReady : trainingStatus === "running" ? ui.trainingStatusRunning : trainingStatus === "failed" ? ui.trainingStatusFailed : trainingStatus === "completed" ? ui.trainingStatusCompleted : ui.trainingStatusStopped;
 
   return (
-    <div className={`app-shell ${isSidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`} lang={getIntlLocale(config.language)} dir={getAppDirection(config.language)} onKeyDown={(event) => {
+    <div className={`app-shell ${isSidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`} data-theme={config.theme === "light-blue" ? "light-blue" : "dark-emerald"} lang={getIntlLocale(config.language)} dir={getAppDirection(config.language)} onKeyDown={(event) => {
       if (window.innerWidth > 900) return;
       if (event.key === "Escape" && isSidebarOpen) {
         setSidebarOpen(false);
@@ -3191,7 +3204,7 @@ function MainApp() {
       <aside ref={sidebarRef} id="app-sidebar" className="sidebar" role={isSidebarOpen && window.innerWidth <= 900 ? "dialog" : undefined} aria-modal={isSidebarOpen && window.innerWidth <= 900 ? true : undefined} aria-label={sidebarCopy.workspace} aria-hidden={!isSidebarOpen && window.innerWidth <= 900}>
         <div className="brand-row">
           <div className="brand-mark"><span>AZ</span><i /></div>
-          {isSidebarOpen && <div className="brand-copy"><strong>ASKOZERO</strong><small>AI HUB <span>0.9.9</span></small></div>}
+          {isSidebarOpen && <div className="brand-copy"><strong>ASKOZERO</strong><small>AI HUB <span>{APP_VERSION}</span></small></div>}
           <button className="icon-button sidebar-toggle" type="button" title={isSidebarOpen ? sidebarCopy.collapse : sidebarCopy.expand} aria-label={isSidebarOpen ? sidebarCopy.collapse : sidebarCopy.expand} aria-expanded={isSidebarOpen} aria-controls="app-sidebar" onClick={() => setSidebarOpen((value) => !value)}>‹</button>
         </div>
         <button className="new-chat-button" type="button" aria-label={sidebarCopy.newChat} title={sidebarCopy.newChat} onClick={createNewChat}><Icon name="plus"/> {isSidebarOpen && sidebarCopy.newChat}</button>
@@ -3856,9 +3869,10 @@ function MainApp() {
           {section === "about" && <section className="page-section about-page">
             <div className="page-heading"><div><div className="eyebrow">{locale.aboutEyebrow}</div><h1>{locale.aboutTitle}</h1><p>{locale.project}</p></div><div className="about-brand-mark">AZ</div></div>
             <div className="panel about-panel">
-              <div className="about-meta-row"><span>{locale.version}</span><strong>0.9.9</strong></div><div className="about-meta-row"><span>{ui.developmentBuildLabel}</span><strong>{APP_DEVELOPMENT_BUILD}</strong></div>
+              <div className="about-meta-row"><span>{locale.version}</span><strong>{APP_VERSION}</strong></div><div className="about-meta-row"><span>{ui.developmentBuildLabel}</span><strong>{APP_DEVELOPMENT_BUILD}</strong></div>
               <div className="about-meta-row"><span>{locale.telegram}</span><strong>{ui.telegramComingSoon}</strong></div>
               <label className="field-block about-language-field"><span>{locale.language}</span><select value={config.language || "en"} onChange={(event) => updateConfig({ language: event.target.value })}>{APP_LANGUAGE_OPTIONS.map(([code, name]) => <option value={code} key={code}>{name}</option>)}</select></label>
+              <label className="field-block about-theme-field"><span>{getThemeUiCopy(config.language).appearance}</span><select value={config.theme === "light-blue" ? "light-blue" : "dark-emerald"} onChange={(event) => updateConfig({ theme: event.target.value as "dark-emerald" | "light-blue" })}><option value="dark-emerald">{getThemeUiCopy(config.language).darkEmerald}</option><option value="light-blue">{getThemeUiCopy(config.language).lightBlue}</option></select><small>{getThemeUiCopy(config.language).note}</small></label>
               <div className="info-row"><Icon name="info" size={16}/><span>{ui.mouseControlsHelp}</span></div>
               <p className="about-caption">{ui.aboutTechStack}</p>
             </div>
@@ -4009,7 +4023,7 @@ function MainApp() {
             onKeyDown={resizeLiveWorkspaceWithKeyboard}
           />
         </section>}
-        <footer className="statusbar"><div><span className="status-indicator"/> {isTauriRuntime() ? locale.statusBar.desktop : locale.statusBar.browser}</div><div>{activeProfile?.providerId ?? locale.statusBar.noProvider} <span>·</span> {activeModelLabel}</div><div>ASKOZERO AI Hub <strong>v0.9.9</strong></div></footer>
+        <footer className="statusbar"><div><span className="status-indicator"/> {isTauriRuntime() ? locale.statusBar.desktop : locale.statusBar.browser}</div><div>{activeProfile?.providerId ?? locale.statusBar.noProvider} <span>·</span> {activeModelLabel}</div><div>ASKOZERO AI Hub <strong>{APP_VERSION}</strong></div></footer>
       </main>
       {setupOpen && !isLoading && <div className="first-run-overlay" role="dialog" aria-modal="true" aria-labelledby="first-run-title">
         <div className="first-run-dialog">
@@ -4023,8 +4037,8 @@ function MainApp() {
             {setupEngine !== "none" && <><label><span>{setupLocale.firstRun.profileName}</span><input value={setupProfileName} onChange={(event) => setSetupProfileName(event.target.value)} /></label><label className="first-run-full"><span>{setupLocale.firstRun.endpoint}</span><input value={setupEndpoint} onChange={(event) => setSetupEndpoint(event.target.value)}/></label></>}
           </div>
           <div className="first-run-hardware"><div><strong>{setupLocale.firstRun.hardware}</strong><small>{hardwareInfo ? `${hardwareInfo.cpuName || ui.cpuNotDetected} · ${(hardwareInfo.ramTotalMb / 1024).toFixed(1)} GB RAM · ${hardwareInfo.gpus.length} GPU` : setupLocale.firstRun.hardwareUnknown}</small></div><button className="secondary-button compact" disabled={hardwareLoading} onClick={() => void loadHardwareInfo()}>{hardwareLoading ? setupLocale.firstRun.checking : hardwareInfo ? setupLocale.firstRun.refresh : setupLocale.firstRun.detect}</button></div>
-          <div className="first-run-note"><Icon name="shield" size={15}/> {setupLocale.firstRun.note}</div>
-          <div className="first-run-actions"><button className="secondary-button" disabled={setupSaving} onClick={() => void completeFirstRun(true)}>{setupLocale.firstRun.later}</button><button className="primary-button" disabled={setupSaving} onClick={() => void completeFirstRun()}>{setupSaving ? <><span className="button-spinner"/> {setupLocale.firstRun.saving}</> : <><Icon name="check" size={15}/> {setupLocale.firstRun.finish}</>}</button></div>
+          <div className="first-run-note"><Icon name="shield" size={15}/> <span>{setupLocale.firstRun.note}</span><span>{ui.dataRootRequired}</span></div>
+          <div className="first-run-actions"><button className="secondary-button" disabled={setupSaving || !dataRoot.trim()} onClick={() => void completeFirstRun(true)}>{setupLocale.firstRun.later}</button><button className="primary-button" disabled={setupSaving || !dataRoot.trim()} onClick={() => void completeFirstRun()}>{setupSaving ? <><span className="button-spinner"/> {setupLocale.firstRun.saving}</> : <><Icon name="check" size={15}/> {setupLocale.firstRun.finish}</>}</button></div>
         </div>
       </div>}
       {mediaViewer && <div className="media-viewer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMediaViewer(null); }}>

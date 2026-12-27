@@ -36,8 +36,8 @@ if (!app.includes('normalizeComputeBackend(config.image.computeBackend)')) fail(
 if (!app.includes('ui.mediaComputeBackendTooltip')) fail('Backend selector is missing its localized compatibility explanation.');
 if (!app.includes('ui.mediaComputeBackendAutoStatus') || !app.includes('ui.mediaComputeBackendExplicitStatus')) fail('Backend selector status is not reactive to Auto vs explicit selection.');
 const buildInfo = read('src/build_info.ts');
-if (!/export const APP_DEVELOPMENT_BUILD = \"\d+\";/.test(buildInfo)) fail('Central development build identifier is missing or invalid.');
-if (!app.includes('import { APP_DEVELOPMENT_BUILD } from \"./build_info\";') || !app.includes('ui.developmentBuildLabel') || !app.includes('{APP_DEVELOPMENT_BUILD}')) fail('About page does not consume the central development build identifier.');
+if (!/export const APP_DEVELOPMENT_BUILD = \"\d+(?: R\d+)?\";/.test(buildInfo)) fail('Central development build identifier is missing or invalid.');
+if (!app.includes("APP_DEVELOPMENT_BUILD") || !app.includes("from \"./build_info\";") || !app.includes('ui.developmentBuildLabel') || !app.includes('{APP_DEVELOPMENT_BUILD}')) fail('About page does not consume the central development build identifier.');
 if (!app.includes('useVulkan: false')) fail('Changing the new selector does not clear the legacy Vulkan override.');
 
 const types = read('src/types.ts');
@@ -64,9 +64,13 @@ const spec = read('python/az_worker.spec');
 const tauriConfig = read('src-tauri/tauri.conf.json');
 const release = read('tools/build_release.ps1');
 const verifier = read('tools/verify_release_worker.py');
-for (const [label, source] of [['PyInstaller spec', spec], ['Tauri resources', tauriConfig], ['Release staging', release], ['Frozen Worker verifier', verifier]]) {
+for (const [label, source] of [['PyInstaller spec', spec], ['Frozen Worker verifier', verifier]]) {
   if (!source.includes('compute_backends.py')) fail(`${label} omits compute_backends.py.`);
 }
+if (!tauriConfig.includes('"../python/runtime_bundle/az_worker/": "python-runtime/az_worker/"')) fail('Tauri resources omit the explicitly mapped frozen Worker runtime directory.');
+if (tauriConfig.includes('"../python/compute_backends.py"')) fail('Tauri resources duplicate compute_backends.py outside the frozen Worker.');
+if (release.includes("python\\compute_backends.py')")) fail('Release staging duplicates compute_backends.py outside the frozen Worker.');
+if (!tauriConfig.includes('"../python/lora_adapter_tools.py": "python/lora_adapter_tools.py"')) fail('Tauri resources omit the separately launched LoRA adapter tool.');
 
 const docs = read('docs/ADAPTER_ARCHITECTURE.md');
 if (!docs.includes('not a global backend ranking')) fail('Architecture docs do not explicitly prohibit global backend priority.');

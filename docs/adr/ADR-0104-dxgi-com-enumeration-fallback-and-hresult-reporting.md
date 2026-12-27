@@ -24,3 +24,6 @@ Both descriptor structures expose dedicated adapter memory as `SIZE_T`, represen
 ## Non-goals
 
 This change does not install GPU drivers, select CUDA/ROCm/Vulkan/DirectML, infer a compute backend from adapter name, or alter user model/runtime configuration.
+
+
+Superseded for implementation details by [ADR-0115: Native DXGI hardware inventory](ADR-0115-native-dxgi-hardware-inventory.md). The current implementation calls DXGI from native Rust and does not compile C# through PowerShell CodeDom.

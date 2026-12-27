@@ -8,6 +8,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const rust = read('src-tauri/src/lib.rs');
+const dxgi = read('src-tauri/src/native_dxgi.rs');
 const app = read('src/App.tsx');
 const detached = read('src/LiveWorkspaceWindow.tsx');
 const resources = read('src/media_resources.ts');
@@ -18,15 +19,19 @@ const locale = read('src/ui_localization.ts');
 function check(name, fn) { fn(); process.stdout.write(`PASS ${name}\n`); }
 
 check('Hardware inventory obtains 64-bit DXGI dedicated VRAM and retains WMI only as diagnostic', () => {
-  assert.ok(rust.includes('IDXGIAdapter1'));
-  assert.ok(rust.includes('GetDesc1'));
-  assert.ok(rust.includes('DedicatedVideoMemoryMb'));
-  assert.ok(rust.includes('CreateDXGIFactory1'));
-  assert.ok(rust.includes('CreateDXGIFactory(ref iid, out factory)'));
-  assert.ok(rust.includes('IDXGIFactory1Flat') && rust.includes('IDXGIFactoryFlat'));
-  assert.ok(rust.includes('DXGI 1.0 EnumAdapters/GetDesc fallback'));
-  assert.ok(rust.includes('No DXGI adapters were returned by either enumeration API'));
-  assert.ok(!rust.includes('if (hr < 0 || adapter == null) break'));
+  assert.ok(rust.includes('mod native_dxgi;'));
+  assert.ok(rust.includes('spawn_blocking(native_dxgi::enumerate)'));
+  assert.ok(rust.includes('ASKOZERO_DXGI_ADAPTERS'));
+  assert.ok(dxgi.includes('CreateDXGIFactory1'));
+  assert.ok(dxgi.includes('CreateDXGIFactory\\0'));
+  assert.ok(dxgi.includes('LoadLibraryExW') && dxgi.includes('LOAD_LIBRARY_SEARCH_SYSTEM32'));
+  assert.ok(dxgi.includes('vtable_method(factory, 12)'));
+  assert.ok(dxgi.includes('vtable_method(factory, 7)'));
+  assert.ok(dxgi.includes('vtable_method(adapter.0, 10)'));
+  assert.ok(dxgi.includes('vtable_method(adapter.0, 8)'));
+  assert.ok(dxgi.includes('dedicated_video_memory: usize'));
+  assert.ok(dxgi.includes('DXGI 1.0 EnumAdapters/GetDesc fallback'));
+  assert.ok(!rust.includes('Add-Type -TypeDefinition'));
   assert.ok(rust.includes('dedicatedVideoMemoryMb = $dedicatedMb'));
   assert.ok(rust.includes('Win32_VideoController.AdapterRAM is a 32-bit WMI field'));
   assert.ok(types.includes('dedicatedVideoMemoryMb?: number | null'));

@@ -9,7 +9,7 @@ The training feature stays inside one compact workflow:
 - `native_lora_trainer.py` is the single built-in training engine in v1. It supports local Hugging Face `Qwen2ForCausalLM` / `model_type=qwen2` models and LoRA. It does not claim support for QLoRA, full fine-tuning, vision models, GGUF, or arbitrary architectures.
 - Dataset inspection is bounded (256 MiB and 50,000 rows), validates JSON array/object and JSONL chat, prompt/completion, query/response, or Alpaca instruction/input/output records, and rejects malformed rows before launch. The existing chat/media collection controls are not yet automatically exported into the Native Trainer dataset; choose a `.json` or `.jsonl` file, or create the built-in demo set. JSON documents are normalized to a unique JSONL working copy under `Training/PreparedDatasets` before the trainer runs; the original file is not modified.
 
-The native trainer runs in a user-selected or automatically detected Python environment. ASKOZERO never installs training packages automatically. For a model folder such as `D:\\askozero_ai_hub\\main models`, the environment resolver checks the adjacent `D:\\askozero_ai_hub\\training_env\\Scripts\\python.exe` first. The training interpreter is kept separate from the desktop worker interpreter.
+The native trainer uses the Python runtime bundled with ASKOZERO. The first explicit compatibility check with a local Qwen2 model and a dataset selected installs pinned ML packages into `<selected-workspace>/Training/Runtime/site-packages`. This managed environment does not require a separate `training_env`, system Python, or PATH changes. The first preparation needs internet access and at least 4 GB of free space in the selected data workspace.
 
 ## Native Training file selection (Build 76)
 
@@ -81,3 +81,13 @@ The Training page now offers an explicit, opt-in resource search. The user choos
 The lightweight Rust scanner identifies candidate model directories when `config.json` and at least one recognized weight file are present, and candidate `.jsonl` files and `.json` files with dataset-like names (the existing dataset inspector validates their actual structure when applied). It skips common system, cache, build and dependency directories, never follows symlinks/junctions, caps traversal at 80,000 directories, 20 seconds and 500 results, and reports whether a safety limit was reached. It does not read or copy dataset contents during discovery, execute scripts, install packages, modify files, or claim compatibility. Selecting a result fills the existing model/dataset field and invokes the existing compatibility inspector; this remains the authoritative validation step.
 
 This is intentionally a small native implementation: no new crate, Python package, background service, database, bundled model or persistent file index is added. Search scope is selected by the user, and the result list is transient. Future iterations can add incremental indexing only if measurements show that it is needed.
+
+
+The Windows Release stages private CPython 3.13.17 at `training-runtime/python`. Package installation is staged and verified before replacing an older managed package set, so a failed update does not remove a working environment or touch models, datasets, checkpoints, or other workspace files.
+
+The native trainer currently supports Qwen2 LoRA with the built-in AdamW optimizer. QLoRA, full fine-tuning, DoRA, GaLore, prompt tuning and other methods are not claimed as native capabilities unless the selected external engine manifest declares and passes runtime checks for them. External custom engines remain optional advanced integrations and may have their own package requirements; they are not prerequisites for the built-in Qwen2 LoRA workflow.
+
+
+### Windows GPU support boundary
+
+The built-in trainer selects an NVIDIA CUDA wheel when `nvidia-smi` identifies an NVIDIA GPU. AMD and unknown Windows GPUs use the CPU PyTorch wheel in this build; the RX 580 can still be used by supported inference/media backends, but this Native LoRA path does not currently promise AMD GPU training. A compatible CUDA driver is still required for NVIDIA acceleration; if CUDA is unavailable, the trainer can fall back to CPU.

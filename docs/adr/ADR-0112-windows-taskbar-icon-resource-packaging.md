@@ -7,7 +7,7 @@ Accepted — implemented in Development Build 108; Windows Explorer verification
 Setting `WM_SETICON` only updates the native window's large and small icons. It does not fully define which icon Explorer should use for an application taskbar group or for a shortcut pinned from that group. A window with an explicit AppUserModelID but without an explicit relaunch icon can be represented by a stale shortcut or by the target executable's fallback icon.
 
 ## Decision
-Tauri bundles `src-tauri/icons/icon.ico` as the executable icon and also copies it to `resources/icons/ASKOZERO.ico`. The native loader resolves that explicit runtime file from Tauri's `resource_dir`, loads the requested large and small HICON sizes directly from the file, retains those handles for process lifetime and applies them to the top-level HWND before it is shown.
+Tauri bundles `src-tauri/icons/icon.ico` as the executable icon and also copies it to the Tauri resource target `icons/ASKOZERO.ico`, installed directly below `$INSTDIR` on Windows. The native loader resolves that explicit runtime file from Tauri's Windows `resource_dir` (the executable directory), loads the requested large and small HICON sizes directly from the file, retains those handles for process lifetime and applies them to the top-level HWND before it is shown.
 
 The process AppUserModelID remains `com.askozero.aihub`. For each taskbar root HWND, ASKOZERO uses `SHGetPropertyStoreForWindow` and `IPropertyStore` to set `PKEY_AppUserModel_RelaunchIconResource` to the packaged ICO path and then sets `PKEY_AppUserModel_ID` to the same explicit application identity. The order follows the Windows Shell property contract. The main and detached windows remain hidden until icon assignment is complete.
 

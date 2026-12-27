@@ -41,17 +41,16 @@ def test_diagnostic_batch_is_ascii_and_opens_the_journal_viewer():
     assert "Get-Counter" not in script
 
 
-def test_release_builder_includes_diagnostic_launcher_in_portable_and_root_outputs():
-    source = (ROOT / "tools" / "build_release.ps1").read_text(encoding="utf-8")
-    assert "START_ASKOZERO_WITH_DIAGNOSTICS.bat" in source
-    assert "START_ASKOZERO_WITH_DIAGNOSTICS.ps1" in source
-    assert "$stagedDiagnosticLauncher = Join-Path $releaseStagingRoot 'START_ASKOZERO_WITH_DIAGNOSTICS.bat'" in source
-    assert "Publish-ReleaseFile -Source $stagedDiagnosticLauncher -Destination (Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.bat')" in source
-    assert "'START_ASKOZERO_WITH_DIAGNOSTICS.bat')" in source
+def test_diagnostic_launchers_remain_developer_files_and_are_not_shipped():
+    release_builder = (ROOT / "tools" / "build_release.ps1").read_text(encoding="utf-8-sig")
+    assert (ROOT / "START_ASKOZERO_WITH_DIAGNOSTICS.bat").is_file()
+    assert (ROOT / "START_ASKOZERO_WITH_DIAGNOSTICS.ps1").is_file()
+    assert "START_ASKOZERO_WITH_DIAGNOSTICS.bat" not in release_builder
+    assert "START_ASKOZERO_WITH_DIAGNOSTICS.ps1" not in release_builder
 
 
-def test_diagnostic_launcher_is_registered_as_a_tauri_resource():
+def test_diagnostic_launcher_is_not_registered_as_a_tauri_resource():
     import json
     config = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
-    assert config["bundle"]["resources"].get("../START_ASKOZERO_WITH_DIAGNOSTICS.bat") == "START_ASKOZERO_WITH_DIAGNOSTICS.bat"
-    assert config["bundle"]["resources"].get("../START_ASKOZERO_WITH_DIAGNOSTICS.ps1") == "START_ASKOZERO_WITH_DIAGNOSTICS.ps1"
+    resources = config["bundle"]["resources"]
+    assert not any("START_ASKOZERO_WITH_DIAGNOSTICS" in str(source) or "START_ASKOZERO_WITH_DIAGNOSTICS" in str(target) for source, target in resources.items())

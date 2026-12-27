@@ -3,22 +3,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_dxgi_inventory_uses_64_bit_dedicated_video_memory_and_never_promotes_wmi_cap():
+def test_dxgi_inventory_uses_native_rust_64_bit_dedicated_video_memory_and_never_promotes_wmi_cap():
     rust = (ROOT / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+    dxgi = (ROOT / "src-tauri" / "src" / "native_dxgi.rs").read_text(encoding="utf-8")
     resources = (ROOT / "src" / "media_resources.ts").read_text(encoding="utf-8")
     types = (ROOT / "src" / "types.ts").read_text(encoding="utf-8")
-    assert "IDXGIAdapter1" in rust
-    assert "GetDesc1" in rust
-    assert "DedicatedVideoMemoryMb" in rust
-    assert "CreateDXGIFactory1" in rust
-    assert "CreateDXGIFactory(ref iid, out factory)" in rust
-    assert "IDXGIFactory1Flat" in rust and "IDXGIFactoryFlat" in rust
-    assert "EnumAdapters1(" in rust and "EnumAdapters(" in rust
-    assert "HRESULTs are preserved for precise diagnostics" in rust
-    assert "DXGI_ERROR_NOT_FOUND" in rust
-    assert "No DXGI adapters were returned by either enumeration API" in rust
-    assert "EnumerationApi = \"DXGI 1.0 EnumAdapters/GetDesc fallback\"" in rust
+    assert "mod native_dxgi;" in rust
+    assert "spawn_blocking(native_dxgi::enumerate)" in rust
+    assert "ASKOZERO_DXGI_ADAPTERS" in rust
+    assert "CreateDXGIFactory1" in dxgi and "CreateDXGIFactory\\0" in dxgi
+    assert "LoadLibraryExW" in dxgi and "LOAD_LIBRARY_SEARCH_SYSTEM32" in dxgi
+    assert "DXGI 1.1 EnumAdapters1/GetDesc1" in dxgi
+    assert "DXGI 1.0 EnumAdapters/GetDesc fallback" in dxgi
+    assert "dedicated_video_memory: usize" in dxgi
+    assert "dedicated_video_memory_mb" in dxgi
+    assert "VEN_([0-9A-F]{4})" in rust and "DEV_([0-9A-F]{4})" in rust
+    assert "'PCI vendor/device'" in rust
     assert "dedicatedVideoMemoryMb = $dedicatedMb" in rust
+    assert "Add-Type -TypeDefinition" not in rust
+    assert "PowerShell process bitness" not in rust
+    assert "Native DXGI + Windows CIM / Win32_* inventory" in rust
     assert "legacyWmi < 4090" in resources
     assert "dedicatedVideoMemoryMb?: number | null" in types
 
@@ -45,11 +49,19 @@ def test_generated_image_and_video_results_open_an_in_app_viewer():
     assert ".media-viewer-dialog" in styles
 
 
-def test_dxgi_enumeration_does_not_hide_unexpected_hresult():
+def test_dxgi_enumeration_uses_native_hresult_aware_com_calls_without_codedom():
     rust = (ROOT / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-    assert "if (hr < 0 || adapter == null) break" not in rust
-    assert "EnumAdapters1(\" + index.ToString" in rust
-    assert "EnumAdapters(\" + index.ToString" in rust
-    assert "HrDescription(hr)" in rust
-    assert "IDXGIFactory1::EnumAdapters1(0) returned DXGI_ERROR_NOT_FOUND" in rust
-    assert "IDXGIFactory::EnumAdapters(0) returned DXGI_ERROR_NOT_FOUND" in rust
+    dxgi = (ROOT / "src-tauri" / "src" / "native_dxgi.rs").read_text(encoding="utf-8")
+    assert "CreateDXGIFactory1" in dxgi
+    assert "CreateDXGIFactory\\0" in dxgi
+    assert "vtable_method(factory, 12)" in dxgi
+    assert "vtable_method(factory, 7)" in dxgi
+    assert "vtable_method(adapter.0, 10)" in dxgi
+    assert "vtable_method(adapter.0, 8)" in dxgi
+    assert "DXGI_ERROR_NOT_FOUND" in dxgi
+    assert "HRESULT 0x{:08X}" in dxgi
+    assert "native_dxgi::enumerate" in rust
+    assert "spawn_blocking(native_dxgi::enumerate)" in rust
+    assert "Add-Type -TypeDefinition" not in rust
+    assert "ASKOZERO_DXGI_FAILURE" in rust
+

@@ -1,4 +1,4 @@
-name: ASKOZERO Windows release
+﻿name: ASKOZERO Windows release
 
 on:
   workflow_dispatch:
@@ -28,27 +28,47 @@ jobs:
           arch: x64
       - name: Install NSIS
         run: choco install nsis -y --no-progress
-      - name: Build ASKOZERO EXE and NSIS installer
+      - name: Generate release metadata
+        run: python tools/update_release_metadata.py --write
+      - name: Build and verify the single Windows Setup
         shell: cmd
         run: BUILD_RELEASE.bat
-      - name: Upload Windows release artifacts
+      - name: Read generated release title
+        id: release-metadata
+        shell: pwsh
+        run: |
+          $manifest = Get-Content -LiteralPath 'release_manifest.json' -Raw | ConvertFrom-Json
+          "release_name=$($manifest.release_title)" >> $env:GITHUB_OUTPUT
+      - name: Upload the sole Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: ASKOZERO-Windows-x64
+          name: ASKOZERO-Windows-x64-Setup
           path: |
-            ASKOZERO.exe
-            ASKOZERO_Setup.exe
-            ASKOZERO_Portable.zip
-            resources/**
-            SHA256SUMS.txt
+            release/windows-x64/ASKOZEROAIHub_Setup.exe
+            release/windows-x64/SHA256SUMS.txt
           if-no-files-found: error
-
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ steps.release-metadata.outputs.release_name }}
+          body_path: GITHUB_RELEASE_BODY.md
           files: |
-            ASKOZERO_Setup.exe
-            ASKOZERO_Portable.zip
-            SHA256SUMS.txt
-          generate_release_notes: true
+            release/windows-x64/ASKOZEROAIHub_Setup.exe
+            release/windows-x64/SHA256SUMS.txt
+          generate_release_notes: false
+
+      - name: Publish manually requested Windows Pre-Release
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ steps.release-metadata.outputs.release_name }}
+          tag_name: askozero-build-114-r1-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          body_path: GITHUB_RELEASE_BODY.md
+          files: |
+            release/windows-x64/ASKOZEROAIHub_Setup.exe
+            release/windows-x64/SHA256SUMS.txt
+          generate_release_notes: false

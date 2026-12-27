@@ -409,6 +409,10 @@ pub struct AppConfig {
     pub resource_mode: String,
 }
 
+fn default_app_theme_style() -> String {
+    "dark-emerald".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {

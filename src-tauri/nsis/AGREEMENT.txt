@@ -1,0 +1,25 @@
+ASKOZERO AI Hub — Before we begin
+
+РУССКИЙ
+ASKOZERO — это рабочее пространство, а не набор готовых моделей.
+Модели, движки и материалы вы выбираете и добавляете самостоятельно.
+Установщик размещает файлы приложения только в выбранной вами папке.
+Ваши модели, проекты и выбранная папка данных не удаляются при обновлении или удалении приложения.
+Используйте только те материалы и модели, на которые у вас есть права.
+Нажимая «Установить», вы соглашаетесь с этими простыми правилами и разрешаете приложению работать с папками, которые сами ему укажете.
+
+ENGLISH
+ASKOZERO is a workspace, not a collection of bundled models.
+You choose and add your own models, engines and content.
+The installer places application files only in the folder you select.
+Your models, projects and chosen data folder are kept when the app is updated or uninstalled.
+Use only content and models that you are allowed to use.
+By choosing Install, you accept these simple rules and allow the app to work with folders you explicitly select.
+
+SVENSKA
+ASKOZERO är en arbetsyta, inte en samling medföljande modeller.
+Du väljer och lägger själv till modeller, motorer och innehåll.
+Installationsprogrammet placerar appfiler endast i den mapp du väljer.
+Dina modeller, projekt och valda datamapp behålls när appen uppdateras eller avinstalleras.
+Använd endast innehåll och modeller som du har rätt att använda.
+Genom att välja Installera godkänner du dessa enkla regler och låter appen arbeta med mappar som du själv väljer.

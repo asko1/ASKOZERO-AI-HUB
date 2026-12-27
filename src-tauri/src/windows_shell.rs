@@ -3,13 +3,12 @@
 //! The process AppUserModelID groups ASKOZERO windows. The per-window
 //! AppUserModelID plus RelaunchIconResource tells Explorer which ICO to use
 //! for the taskbar group and pinned shortcut. On Windows, Tauri's
-//! `resource_dir()` resolves to the directory containing the main executable;
-//! bundled files are placed in its `resources` child directory.
+//! `resource_dir()` resolves to the directory containing the main executable on Windows.
+//! NSIS installs each bundle.resources target directly below `$INSTDIR`, which is that directory.
 
 #[cfg(any(target_os = "windows", test))]
 fn resolve_packaged_icon_path(executable_directory: &std::path::Path) -> std::path::PathBuf {
     executable_directory
-        .join("resources")
         .join("icons")
         .join("ASKOZERO.ico")
 }
@@ -221,10 +220,9 @@ pub fn apply_taskbar_window_icons(window: &tauri::WebviewWindow) -> Result<(), S
     let icon_cache = {
         let mut cached = icon_cache_cell.lock().map_err(|_| "Branded icon cache mutex is poisoned.".to_string())?;
         if cached.is_none() {
-            // Tauri 2.13.x documents resource_dir() on Windows as the directory
-            // containing the main executable (not the `$RESOURCE` subdirectory).
-            // Both NSIS and the standalone/portable packager place bundle.resources
-            // under `<exe_dir>\resources`, so resolve the icon from that exact path.
+            // Tauri 2.13.x resolves resource_dir() on Windows to the directory
+            // containing the main executable. The NSIS template installs resource
+            // targets directly below $INSTDIR, so icons/ASKOZERO.ico is a direct child.
             let executable_directory = window.path().resource_dir().map_err(|error| format!("Tauri executable directory is unavailable: {error}"))?;
             let icon_path: PathBuf = resolve_packaged_icon_path(&executable_directory);
             if !icon_path.is_file() {
@@ -289,7 +287,7 @@ mod tests {
     fn packaged_icon_path_matches_windows_tauri_resource_layout() {
         let executable_directory = std::path::Path::new("ASKOZERO_INSTALL_DIR");
         let actual = super::resolve_packaged_icon_path(executable_directory);
-        let expected = executable_directory.join("resources").join("icons").join("ASKOZERO.ico");
+        let expected = executable_directory.join("icons").join("ASKOZERO.ico");
         assert_eq!(actual, expected);
     }
 

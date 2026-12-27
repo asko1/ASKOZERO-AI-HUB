@@ -1,31 +1,29 @@
-# ADR-0113: Windows branded icon resource parity and runtime path resolution
+# ADR-0113 — Windows icon resource path parity (corrected)
 
-- Status: Accepted for Development Build 110
-- Date: 2026-12-24
+- Status: Corrected for Development Build 115 R8
+- Date: 2026-12-27
 
 ## Context
 
-On Windows, Tauri 2.13.1 `window.path().resource_dir()` resolves to the directory containing the main executable. The Tauri bundle resource mapping `src-tauri/icons/icon.ico` -> `icons/ASKOZERO.ico` is installed below the resource root, which the NSIS installer places at `%INSTALL_DIR%\resources`. Therefore, the runtime file path is `<exe_dir>\resources\icons\ASKOZERO.ico`, while the Tauri resource-relative path remains `icons/ASKOZERO.ico`. These are different path bases and must not be conflated.
+The previous revision incorrectly assumed that Tauri's Windows NSIS bundle adds an extra `resources\` directory below the install folder. Inspection of the Tauri 2 NSIS template shows that each configured `bundle.resources` target is created and written relative to `$INSTDIR` directly. Tauri's Windows `resource_dir()` resolves to the directory containing the main executable. Therefore, a target `icons/ASKOZERO.ico` is installed as `<exe_dir>\icons\ASKOZERO.ico`, not `<exe_dir>\resources\icons\ASKOZERO.ico`.
 
-Build 110 already corrected a separate packaging omission by copying the ICO into that sibling `resources` folder for standalone and portable outputs. Revision R1 closes the remaining runtime lookup mismatch: the loader must append the `resources` directory to the Windows executable directory returned by `resource_dir()` before appending `icons/ASKOZERO.ico`.
+The same rule applies to the frozen Worker and embedded training runtime: `python-runtime/az_worker/` and `training-runtime/python/` are direct children of the install directory. The old extra `resources\` prefix caused the R7 NSIS post-install Worker check to fail with AZI-SETUP-1201 even though Tauri had packaged its resource targets at the configured locations.
 
 ## Decision
 
-1. Keep the Tauri resource mapping and the NSIS hook path aligned to `$RESOURCE/icons/ASKOZERO.ico`; in runtime code, append `resources/icons/ASKOZERO.ico` to the Windows executable directory returned by `resource_dir()`.
-2. During standalone/portable staging, copy the exact source `src-tauri/icons/icon.ico` to `resources/icons/ASKOZERO.ico` next to `ASKOZERO.exe`.
-3. Compare source and staged SHA-256 values before producing the Portable ZIP or publishing the EXE/resources pair.
-4. Make NSIS installation fail clearly if the required Tauri resource file is missing, instead of silently installing with an unbranded shortcut.
-5. Cache successfully loaded HICON handles only; a transient resource resolution/load failure must be retryable.
-6. Log native HICON slot verification separately from Windows Shell AppUserModelID/RelaunchIconResource verification. Do not label the complete taskbar identity successful when Shell properties failed.
-7. Test the config map, NSIS resource path, standalone staging copy, source file existence and hash-verification contract together.
+1. Keep Tauri resource targets `python-runtime/az_worker/`, `training-runtime/`, `python/lora_adapter_tools.py`, and `icons/ASKOZERO.ico`.
+2. In NSIS hooks and post-install smoke checks, resolve these paths directly from `$INSTDIR`.
+3. In Windows runtime code, resolve the icon directly from `resource_dir()/icons/ASKOZERO.ico`; on Windows `resource_dir()` is the executable directory.
+4. Keep compatibility fallbacks for older manually staged layouts only where needed; new Setup packages must use the direct layout.
+5. Build verification must check resource-root parity across `tauri.conf.json`, NSIS, Rust, Python and the installed Setup smoke test.
 
 ## Consequences
 
-- NSIS-installed builds and standalone/portable builds use the same runtime layout: `<exe_dir>\resources\icons\ASKOZERO.ico`.
-- The EXE keeps its embedded bundle icon as an additional fallback.
-- A packaging omission is detected by build tests or installation, rather than silently surfacing as the Windows Default Application Icon.
-- Existing taskbar-pinned shortcuts may still retain cached metadata; users must unpin the old shortcut and pin the new Start Menu shortcut after upgrading.
+- The Worker, Python runtime, LoRA adapter utility and branded ICO are checked at the locations where Tauri NSIS actually installs them.
+- The previous AZI-SETUP-1201 false negative is removed without weakening file-presence checks.
+- The shortcut and application taskbar icon point to the same installed ICO.
+- The smoke test now validates the exact installed layout instead of a guessed subdirectory.
 
 ## Verification boundary
 
-Source-level contracts can prove path parity and staging logic, but only a real Windows Release build can confirm the resulting files and Explorer behavior. Build 110 records this limitation rather than claiming desktop verification in a non-Windows preparation environment.
+The path contract is verified statically and by source tests. A real Windows NSIS silent-install test is still required to confirm the new Setup and launch the installed Worker end-to-end.

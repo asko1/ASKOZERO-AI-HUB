@@ -6,6 +6,9 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 $Root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'resolve_rust_toolchain.ps1')
+$rustToolchain = Initialize-RustToolchain -ProjectRoot $Root
+
 Set-Location -LiteralPath $Root
 $Version = '0.9.9'
 
@@ -48,6 +51,7 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments, [string]$Failure
 function Test-Command([string]$Name) {
     return ($null -ne (Get-Command $Name -ErrorAction SilentlyContinue))
 }
+
 
 function Ensure-AsciiDiagnosticLauncher {
     $launcherPath = Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.bat'
@@ -115,6 +119,8 @@ function Test-NpmDependencyTree {
     return ($code -eq 0)
 }
 
+
+
 function Install-PythonDependencies([string[]]$FallbackArguments, [string]$FailureMessage) {
     $lockFile = Join-Path $Root 'requirements.lock'
     if (Test-Path -LiteralPath $lockFile -PathType Leaf) {
@@ -139,10 +145,9 @@ function Install-NpmDependencies([string]$FailureMessage) {
 }
 
 function Select-BuildPython {
-    # Prefer the user's dedicated sibling training_env; it is intentionally
-    # outside the ASKOZERO source directory and must never be recreated/deleted.
+    # Build tooling uses only the project-local .venv or a normal installed
+    # Python. The user's separate training_env is never a build dependency.
     $preferredPythonPaths = @(
-        (Join-Path (Split-Path -Parent $Root) 'training_env\Scripts\python.exe'),
         (Join-Path $Root '.venv\Scripts\python.exe')
     )
     foreach ($preferredPython in $preferredPythonPaths) {
@@ -248,9 +253,9 @@ function Set-VsDeveloperEnvironment {
 }
 
 try {
-    $legacyDocsMigration = Join-Path $PSScriptRoot 'migrate_legacy_build_docs.ps1'
-    if (-not (Test-Path -LiteralPath $legacyDocsMigration -PathType Leaf)) { throw 'Не найден tools\migrate_legacy_build_docs.ps1.' }
-    & $legacyDocsMigration -ProjectRoot $Root
+    $docsCleanup = Join-Path $PSScriptRoot 'cleanup_build_history.ps1'
+    if (-not (Test-Path -LiteralPath $docsCleanup -PathType Leaf)) { throw 'Не найден tools\cleanup_build_history.ps1.' }
+    & $docsCleanup -ProjectRoot $Root
     Write-Host ('ASKOZERO AI Hub ' + $Version + ' — developer test') -ForegroundColor Cyan
     Write-Host ('Папка проекта: ' + $Root)
 
@@ -279,6 +284,8 @@ try {
     $rustVersion = [version]$rustVersionMatch.Groups[1].Value
     if ($rustVersion -lt [version]'1.94.0') { throw ('Для Tauri Opener требуется Rust 1.94 или новее. Обнаружен: ' + $rustVersionText) }
     Set-VsDeveloperEnvironment
+    # VsDevCmd may replace PATH; restore the discovered Cargo/Rustup locations.
+    $rustToolchain = Initialize-RustToolchain -ProjectRoot $Root
 
     $installedTargets = & rustup.exe target list --installed
     if ($LASTEXITCODE -ne 0) { throw 'Не удалось прочитать список установленных Rust targets.' }
@@ -289,7 +296,9 @@ try {
     Write-Stage '[2/6] Подготовка и проверка lock-файлов зависимостей'
     $cargoLockHelper = Join-Path $Root 'tools\ensure_cargo_lock.ps1'
     if (-not (Test-Path -LiteralPath $cargoLockHelper -PathType Leaf)) { throw 'Не найден tools\ensure_cargo_lock.ps1 для проверки Cargo.lock.' }
-    Invoke-Checked 'powershell.exe' @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cargoLockHelper) 'Не удалось синхронизировать Cargo.lock с src-tauri\Cargo.toml.'
+    $cargoLockHelperArgs = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cargoLockHelper, '-CargoPath', $rustToolchain.CargoPath, '-RustupHome', $rustToolchain.RustupHome)
+    if (-not [string]::IsNullOrWhiteSpace([string]$rustToolchain.CargoHome)) { $cargoLockHelperArgs += @('-CargoHome', $rustToolchain.CargoHome) }
+    Invoke-Checked 'powershell.exe' $cargoLockHelperArgs 'Не удалось синхронизировать Cargo.lock с src-tauri\Cargo.toml.'
     $requiredLocks = @(
         (Join-Path $Root 'package-lock.json'),
         (Join-Path $Root 'src-tauri\Cargo.lock'),
@@ -340,7 +349,7 @@ try {
         Invoke-SelectedPython @('-m', 'venv', '.venv') 'Не удалось создать виртуальное окружение Python.'
     }
     if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) { throw 'Виртуальное окружение не создало .venv\Scripts\python.exe.' }
-    Invoke-Checked $venvPython @('-m', 'pip', 'install', 'pip==25.3') 'Не удалось установить закреплённую версию pip 25.3.'
+    Invoke-Checked $venvPython @('-m', 'pip', 'install', 'pip==26.3.1') 'Не удалось установить закреплённую версию pip 26.3.1.'
     Install-PythonDependencies -FallbackArguments @('-r', 'requirements.txt', '-r', 'test-requirements.txt') -FailureMessage 'Не удалось установить Python- и тестовые зависимости.'
 
     Write-Stage '[4/6] Проверка frontend-зависимостей'
@@ -358,7 +367,7 @@ try {
     # Run every executable Node contract suite, plus cross-runtime parity.
     Invoke-Checked 'node.exe' @('tools\audit_backend_localization.cjs') 'Backend localization contracts are not synchronized.'
     Invoke-Checked 'node.exe' @('tools\run_node_contract_tests.cjs') 'One or more Node.js contract tests failed.'
-    Invoke-Checked $venvPython @('-m', 'compileall', '-q', 'python') 'Python compileall завершился с ошибкой.'
+    Invoke-Checked $venvPython @('tools\check_python_sources.py') 'Проверка синтаксиса Python-модулей ASKOZERO завершилась с ошибкой.'
     Invoke-Checked 'npm.cmd' @('run', 'build') 'TypeScript/Vite build завершился с ошибкой.'
     $cargoLockArgs = if (Test-Path -LiteralPath (Join-Path $Root 'src-tauri\Cargo.lock') -PathType Leaf) { @('--locked') } else { @() }
     Invoke-Checked 'cargo.exe' (@('test') + $cargoLockArgs + @('--manifest-path', 'src-tauri\Cargo.toml')) 'Rust unit tests завершились с ошибкой.'

@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 import json
 import unittest
 
@@ -6,16 +6,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseLayoutTests(unittest.TestCase):
-    def test_release_outputs_are_collected_in_project_root(self):
+    def test_release_outputs_are_one_canonical_setup_and_checksum(self):
         launcher = (ROOT / 'BUILD_RELEASE.bat').read_text(encoding='utf-8')
         script = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig')
+        manifest = json.loads((ROOT / 'release_manifest.json').read_text(encoding='utf-8'))
         self.assertIn('tools\\build_release.ps1', launcher)
-        self.assertIn("'ASKOZERO.exe'", script)
-        self.assertIn("'ASKOZERO_Setup.exe'", script)
-        self.assertIn("'ASKOZERO_Portable.zip'", script)
+        self.assertIn('release\\windows-x64', script)
+        self.assertIn('release/windows-x64', (ROOT / '.github' / 'workflows' / 'release-windows.yml').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['installer_filename'], 'ASKOZEROAIHub_Setup.exe')
+        self.assertIn('$InstallerFileName', script)
         self.assertIn("'SHA256SUMS.txt'", script)
-        self.assertIn("'python-runtime\\az_worker\\az_worker.exe'", script)
-        self.assertNotIn('release\\windows-x64', script)
+        self.assertNotIn('Compress-Archive', script)
+        self.assertNotIn("Publish-ReleaseFile -Source $stagedAppExe", script)
+        self.assertNotIn("Publish-ReleaseFile -Source $portableZipStaging", script)
 
     def test_npm_dependency_install_accepts_a_generated_lockfile(self):
         release_script = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig')
@@ -37,18 +40,20 @@ class ReleaseLayoutTests(unittest.TestCase):
             self.assertIn('', lock.get('packages', {}))
 
 
-    def test_build_scripts_repair_corrupt_diagnostic_launcher_before_validation(self):
+    def test_diagnostic_launchers_are_developer_recovery_tools_and_not_shipped(self):
         test_script = (ROOT / 'tools' / 'build_test.ps1').read_text(encoding='utf-8-sig')
         release_script = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig')
-        for script in (test_script, release_script):
-            self.assertIn('function Ensure-AsciiDiagnosticLauncher', script)
-            self.assertIn('[System.Text.Encoding]::ASCII.GetBytes', script)
-            self.assertIn('[System.IO.File]::WriteAllBytes($launcherPath, $expectedBytes)', script)
-            self.assertIn('Ensure-AsciiDiagnosticLauncher', script)
-            self.assertIn('$value -eq 0 -or $value -gt 127', script)
-            self.assertIn("[System.Text.Encoding]::ASCII.GetString($verifiedBytes, 0, 9) -ne '@echo off'", script)
-            self.assertIn('START_ASKOZERO_WITH_DIAGNOSTICS.ps1', script)
-            self.assertIn('powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass', script)
+        self.assertIn('Ensure-AsciiDiagnosticLauncher', test_script)
+        self.assertTrue((ROOT / 'START_ASKOZERO_WITH_DIAGNOSTICS.ps1').is_file())
+        self.assertTrue((ROOT / 'START_ASKOZERO_WITH_DIAGNOSTICS.bat').is_file())
+        self.assertNotIn('START_ASKOZERO_WITH_DIAGNOSTICS', release_script)
+        config = json.loads((ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))
+        self.assertNotIn('START_ASKOZERO_WITH_DIAGNOSTICS', json.dumps(config))
+        app = (ROOT / 'src' / 'App.tsx').read_text(encoding='utf-8')
+        live_window = (ROOT / 'src' / 'LiveWorkspaceWindow.tsx').read_text(encoding='utf-8')
+        self.assertIn('LiveWorkspaceWindow', app)
+        self.assertIn('az-live-workspace-activity-state-v1', live_window)
+        self.assertIn('activityFilter', live_window)
 
     def test_build_scripts_handle_native_stderr_by_exit_code_not_error_text(self):
         test_script = (ROOT / 'tools' / 'build_test.ps1').read_text(encoding='utf-8-sig')
@@ -78,13 +83,13 @@ class ReleaseLayoutTests(unittest.TestCase):
         self.assertIn("'--strict-ui'", developer)
         self.assertIn('pytest>=8.3,<9', requirements)
 
-    def test_release_workflow_uploads_root_artifacts(self):
+    def test_release_workflow_uploads_only_canonical_setup_and_generated_body(self):
         workflow = (ROOT / '.github' / 'workflows' / 'release-windows.yml').read_text(encoding='utf-8')
-        self.assertIn('ASKOZERO.exe', workflow)
-        self.assertIn('ASKOZERO_Setup.exe', workflow)
-        self.assertIn('ASKOZERO_Portable.zip', workflow)
-        self.assertIn('SHA256SUMS.txt', workflow)
-        self.assertNotIn('release/windows-x64', workflow)
+        self.assertIn('release/windows-x64/ASKOZEROAIHub_Setup.exe', workflow)
+        self.assertIn('release/windows-x64/SHA256SUMS.txt', workflow)
+        self.assertIn('body_path: GITHUB_RELEASE_BODY.md', workflow)
+        self.assertNotIn('ASKOZERO_Portable.zip', workflow)
+        self.assertNotIn('ASKOZERO.exe', workflow)
 
     def test_development_launcher_is_not_mislabeled_as_normal_app_launcher(self):
         self.assertFalse((ROOT / 'START_ASKOZERO.bat').exists())
@@ -167,7 +172,7 @@ class ReleaseLayoutTests(unittest.TestCase):
         self.assertIn('--version 2>&1', script)
         self.assertNotIn('$venvPython -c', script)
         config = json.loads((ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))
-        self.assertIn('../python/runtime_bundle/', config['bundle']['resources'])
+        self.assertEqual(config['bundle']['resources']['../python/runtime_bundle/az_worker/'], 'python-runtime/az_worker/')
 
     def test_release_builder_smoke_tests_the_frozen_training_worker_before_tauri(self):
         script = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig')
@@ -198,7 +203,8 @@ class ReleaseLayoutTests(unittest.TestCase):
         self.assertIn('function Clear-StaleNsisInstallers', script)
         self.assertIn("-Filter '*-setup.exe'", script)
         self.assertIn('FileAccess]::ReadWrite', script)
-        self.assertIn('не будет принудительно завершать чужие процессы', script)
+        self.assertIn("$lockPath = Join-Path $lockDirectory '.askozero-release-build.lock'", script)
+        self.assertIn("$script:BuildLockPath = $lockPath", script)
 
     def test_release_builder_retries_tauri_once_after_windows_file_lock(self):
         script = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig')
@@ -214,7 +220,8 @@ class ReleaseLayoutTests(unittest.TestCase):
         self.assertEqual(json.loads((ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))['version'], expected)
         self.assertIn(f'version = "{expected}"', (ROOT / 'src-tauri' / 'Cargo.toml').read_text(encoding='utf-8'))
         app = (ROOT / 'src' / 'App.tsx').read_text(encoding='utf-8')
-        self.assertIn(expected, app)
+        self.assertIn('APP_VERSION', app)
+        self.assertIn(f'APP_VERSION = "{expected}"', (ROOT / 'src' / 'build_info.ts').read_text(encoding='utf-8'))
 
     def test_training_data_collection_is_opt_in_on_a_clean_install(self):
         types = (ROOT / 'src' / 'types.ts').read_text(encoding='utf-8')
@@ -257,13 +264,124 @@ class ReleaseLayoutTests(unittest.TestCase):
         tauri = (ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8')
         spec = (ROOT / 'python' / 'az_worker.spec').read_text(encoding='utf-8')
         release = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8')
-        for module in ('image_runtime.py', 'training_runtime.py', 'native_lora_trainer.py'):
-            self.assertIn(module, tauri)
-            self.assertIn(module, spec)
-            self.assertIn(module, release)
+        for module in ('image_runtime', 'training_runtime', 'compute_backends', 'launch_config_evaluator'):
+            self.assertIn(f'"{module}"', spec)
+        for module in ('native_lora_trainer.py', 'compute_backends.py'):
+            self.assertIn(f'"{module}"', spec)
+        self.assertIn('"../python/lora_adapter_tools.py": "python/lora_adapter_tools.py"', tauri)
+        self.assertNotIn('python\\runtime_bundle\\az_worker\\native_lora_trainer.py', release)
+        for module in ('az_worker.py', 'launch_config_evaluator.py', 'compute_backends.py', 'image_runtime.py', 'training_runtime.py', 'native_lora_trainer.py'):
+            self.assertNotIn(f'"../python/{module}"', tauri)
+            self.assertNotIn(f"python\\{module}", release)
         self.assertNotIn('compat/v0_4', tauri + spec + release)
-        self.assertNotIn('tkinter', spec.lower())
+        self.assertIn('excludes=[', spec)
+        self.assertIn('\"tkinter\"', spec)
+        hiddenimports = spec.split('hiddenimports = [', 1)[1].split(']', 1)[0]
+        self.assertNotIn('\"tkinter\"', hiddenimports)
 
+
+
+
+    def test_installer_contains_only_runtime_assets_not_developer_build_scripts(self):
+        import json
+        config = json.loads((ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))
+        resources = config['bundle']['resources']
+        serialized = json.dumps(resources)
+        self.assertNotIn('BUILD_RELEASE', serialized)
+        self.assertNotIn('BUILD_TEST', serialized)
+        self.assertNotIn('build_release.ps1', serialized)
+        self.assertNotIn('build_test.ps1', serialized)
+        hook = (ROOT / 'src-tauri' / 'nsis' / 'installer-hooks.nsh').read_text(encoding='utf-8-sig')
+        self.assertIn('native_lora_trainer.py', hook)
+        self.assertIn('compute_backends.py', hook)
+        self.assertIn('$INSTDIR\\python-runtime\\az_worker', hook)
+        self.assertNotIn('START_ASKOZERO_WITH_DIAGNOSTICS', serialized)
+
+    def test_release_profile_is_size_optimized_without_changing_features(self):
+        cargo = (ROOT / 'src-tauri' / 'Cargo.toml').read_text(encoding='utf-8')
+        self.assertIn('[profile.release]', cargo)
+        self.assertIn('opt-level = "s"', cargo)
+        self.assertIn('lto = "thin"', cargo)
+        self.assertIn('strip = "symbols"', cargo)
+
+    def test_release_cleanup_runs_only_after_installed_setup_smoke_test_and_removes_compiler_caches(self):
+        release = (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig')
+        smoke_at = release.index('verify_installed_setup.ps1')
+        finalize_at = release.index("$finalizer = Join-Path $PSScriptRoot 'finalize_release_output.ps1'")
+        cleanup_at = release.index('[Cleanup] Очистка компиляционных и временных ресурсов')
+        self.assertLess(smoke_at, finalize_at)
+        self.assertLess(finalize_at, cleanup_at)
+        self.assertIn("@('clean', '--manifest-path', 'src-tauri\\Cargo.toml')", release)
+        self.assertIn("Join-Path $Root 'python\\runtime_bundle'", release)
+        self.assertIn("Join-Path $Root 'dist'", release)
+        self.assertNotIn("target\\release'", release[cleanup_at:])
+
+    def test_worker_bundle_path_is_identical_in_tauri_rust_and_nsis(self):
+        config = json.loads((ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))
+        hook = (ROOT / 'src-tauri' / 'nsis' / 'installer-hooks.nsh').read_text(encoding='utf-8-sig')
+        tasks = (ROOT / 'src-tauri' / 'src' / 'tasks.rs').read_text(encoding='utf-8')
+        self.assertEqual(config['bundle']['resources']['../python/runtime_bundle/az_worker/'], 'python-runtime/az_worker/')
+        self.assertIn('$INSTDIR\\python-runtime\\az_worker', hook)
+        self.assertIn('PathBuf::from("python-runtime").join("az_worker")', tasks)
+        self.assertIn('verify_installed_setup.ps1', (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig'))
+
+    def test_nsis_installed_resource_root_matches_tauri_windows_resource_dir(self):
+        hook = (ROOT / 'src-tauri' / 'nsis' / 'installer-hooks.nsh').read_text(encoding='utf-8-sig')
+        verifier = (ROOT / 'tools' / 'verify_installed_setup.ps1').read_text(encoding='utf-8-sig')
+        shell = (ROOT / 'src-tauri' / 'src' / 'windows_shell.rs').read_text(encoding='utf-8')
+        self.assertIn('$INSTDIR\\python-runtime\\az_worker', hook)
+        self.assertIn('$INSTDIR\\training-runtime\\python\\python.exe', hook)
+        self.assertIn('$INSTDIR\\icons\\ASKOZERO.ico', hook)
+        self.assertNotIn('$INSTDIR\\resources\\python-runtime', hook)
+        self.assertIn('$resourceRoot = $InstallRoot', verifier)
+        self.assertNotIn("Join-Path $InstallRoot 'resources'", verifier)
+        self.assertIn('.join("icons")\n        .join("ASKOZERO.ico")', shell)
+        self.assertNotIn('.join("resources")\n        .join("icons")', shell)
+
+    def test_release_metadata_is_generated_from_one_manifest(self):
+        manifest = json.loads((ROOT / 'release_manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['development_build'], '115 R10')
+        self.assertEqual(manifest['version'], json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version'])
+        generator = ROOT / 'tools' / 'update_release_metadata.py'
+        self.assertTrue(generator.is_file())
+        import subprocess, sys
+        completed = subprocess.run([sys.executable, str(generator), '--check'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertTrue((ROOT / 'GITHUB_RELEASE_BODY.md').is_file())
+
+    def test_current_build_and_github_docs_are_manifest_generated_and_not_legacy(self):
+        build_doc = (ROOT / 'docs' / 'BUILD_WINDOWS.md').read_text(encoding='utf-8')
+        github_doc = (ROOT / 'docs' / 'GITHUB_PUBLISH.md').read_text(encoding='utf-8')
+        generator = (ROOT / 'tools' / 'update_release_metadata.py').read_text(encoding='utf-8')
+        self.assertIn('docs" / "BUILD_WINDOWS.md', generator)
+        self.assertIn('docs" / "GITHUB_PUBLISH.md', generator)
+        self.assertIn('ASKOZEROAIHub_Setup.exe', build_doc)
+        self.assertIn('ASKOZERO-Windows-x64-Setup', github_doc)
+        self.assertIn('preserve `.git`', github_doc)
+        self.assertNotIn('ASKOZERO_Portable.zip', build_doc + github_doc)
+        self.assertNotIn('ASKOZERO_Setup.exe', build_doc + github_doc)
+
+
+    def test_installer_has_localized_generic_error_code_fallback(self):
+        hooks = (ROOT / 'src-tauri' / 'nsis' / 'installer-hooks.nsh').read_text(encoding='utf-8-sig')
+        self.assertIn('Function .onInstFailed', hooks)
+        self.assertIn('AZI-SETUP-1000', hooks)
+        required_ids = {1025, 1026, 1043, 1033, 1065, 1036, 1031, 1037, 1040, 1041, 1042, 1044, 1045, 2070, 1046, 1049, 2052, 1034, 3082, 1053, 1028, 1055, 1058, 1066}
+        import re
+        ids = {int(value) for value in re.findall(r'(?m)^LangString aziUnexpectedFailure (\d+)', hooks)}
+        self.assertTrue(required_ids.issubset(ids))
+        self.assertIn('StrCpy $ASKOZEROErrorHandled 1', hooks)
+
+    def test_installed_setup_verifier_checks_the_packaged_worker(self):
+        verifier = (ROOT / 'tools' / 'verify_installed_setup.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn("'/S /D=", verifier)
+        self.assertIn('python-runtime\\az_worker\\az_worker.exe', verifier)
+        self.assertIn('verify_release_worker.py', (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig'))
+        self.assertIn('ASKOZERO-Setup-Smoke-', (ROOT / 'tools' / 'build_release.ps1').read_text(encoding='utf-8-sig'))
+        self.assertIn('$installedBytes', verifier)
+        self.assertIn('$workerBytes', verifier)
+        self.assertIn('$setupBytes', verifier)
+        self.assertIn('Get-NsisInstallDirectoryArgument', verifier)
 
     def test_assistant_scenario_is_the_only_chat_behavior_control(self):
         app = (ROOT / 'src' / 'App.tsx').read_text(encoding='utf-8')
@@ -309,20 +427,16 @@ class ReleaseLayoutTests(unittest.TestCase):
         self.assertIn('{section !== "models" && <>', app)
         self.assertIn('profile-model-select', app)
         self.assertNotIn('localizationNote', app + localization)
-        self.assertIn('START_ASKOZERO_WITH_DIAGNOSTICS.ps1', (ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))
+        self.assertNotIn('START_ASKOZERO_WITH_DIAGNOSTICS.ps1', (ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))
 
-    def test_build61_diagnostics_reads_existing_journal_without_sampling_metrics(self):
-        script = (ROOT / 'START_ASKOZERO_WITH_DIAGNOSTICS.ps1').read_text(encoding='utf-8')
-        launcher_bytes = (ROOT / 'START_ASKOZERO_WITH_DIAGNOSTICS.bat').read_bytes()
-        self.assertTrue(launcher_bytes.startswith(b'@echo off'), 'diagnostic BAT must be plain ASCII, not UTF-16')
-        self.assertNotIn(b'\x00', launcher_bytes, 'diagnostic BAT must not contain NUL bytes')
-        launcher = launcher_bytes.decode('ascii')
-        self.assertIn('processes.jsonl', script)
-        self.assertIn('Start-Process -FilePath $exe', script)
-        self.assertIn('Start-Sleep -Milliseconds 450', script)
-        self.assertNotIn('Get-Counter', script)
-        self.assertNotIn('nvidia-smi', script.lower())
-        self.assertIn('powershell.exe', launcher)
+    def test_build61_diagnostics_are_available_inside_the_application(self):
+        app = (ROOT / 'src' / 'App.tsx').read_text(encoding='utf-8')
+        live_window = (ROOT / 'src' / 'LiveWorkspaceWindow.tsx').read_text(encoding='utf-8')
+        self.assertIn('LiveWorkspaceWindow', app)
+        self.assertIn('activity', live_window.lower())
+        self.assertIn('training', live_window.lower())
+        self.assertNotIn('START_ASKOZERO_WITH_DIAGNOSTICS', app + live_window)
+        self.assertNotIn('START_ASKOZERO_WITH_DIAGNOSTICS', app + live_window)
 
     def test_build61_model_expert_fields_and_automatic_preset_are_wired_end_to_end(self):
         types = (ROOT / 'src' / 'types.ts').read_text(encoding='utf-8')

@@ -1,6 +1,4 @@
-/**
- * Single source of truth for the development build identifier shown in About.
- * Update this value when preparing the next development build; contracts import
- * this module instead of duplicating a stale literal in tests.
- */
-export const APP_DEVELOPMENT_BUILD = "110";
+/** Generated from release_manifest.json by tools/update_release_metadata.py. Do not edit by hand. */
+export const APP_VERSION = "0.9.9";
+export const APP_CHANNEL = "Pre-Release";
+export const APP_DEVELOPMENT_BUILD = "115 R10";

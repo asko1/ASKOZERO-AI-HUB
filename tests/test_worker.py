@@ -401,7 +401,9 @@ class WorkerProtocolTests(unittest.TestCase):
         loader_body = source.split("def _load_launch_config_evaluator():", 1)[1].split("def _build_launch_telemetry", 1)[0]
         self.assertNotIn("_load_launch_config_evaluator()", loader_body)
         tauri = (ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")
-        self.assertIn('"../python/launch_config_evaluator.py": "python/launch_config_evaluator.py"', tauri)
+        spec = (ROOT / "python" / "az_worker.spec").read_text(encoding="utf-8")
+        self.assertNotIn('"../python/launch_config_evaluator.py": "python/launch_config_evaluator.py"', tauri)
+        self.assertIn('"launch_config_evaluator"', spec)
 
     def test_launch_evaluator_loader_returns_callable_without_recursion(self):
         evaluator = az_worker._load_launch_config_evaluator()

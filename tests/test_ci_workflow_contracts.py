@@ -17,7 +17,7 @@ def test_windows_ci_installs_test_dependencies_and_runs_complete_pytest_suites()
     assert "python tools/audit_localization.py --strict-ui" in workflow
     assert "node tools/audit_backend_localization.cjs" in workflow
     assert "node tools/run_node_contract_tests.cjs" in workflow
-    assert "python -m compileall -q python" in workflow
+    assert "python tools/check_python_sources.py" in workflow
     assert "compat/v0_4" not in workflow
     assert "cargo test --locked --manifest-path src-tauri/Cargo.toml" in workflow
     assert "cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc" in workflow
@@ -48,3 +48,16 @@ def test_release_bootstraps_missing_or_invalid_dependency_locks_before_packaging
     assert "--locked" in release
     assert "--hash=sha256:" in release
 
+
+
+def test_python_syntax_check_excludes_bundled_runtime_and_build_scripts_use_it():
+    checker = (ROOT / "tools" / "check_python_sources.py").read_text(encoding="utf-8")
+    assert '"runtime_bundle"' in checker
+    assert "iter_project_sources" in checker
+    assert "tokenize.open" in checker
+    assert "compile(source" in checker
+
+    for relative in ("tools/build_test.ps1", "tools/build_release.ps1"):
+        script = (ROOT / relative).read_text(encoding="utf-8-sig")
+        assert "tools\\check_python_sources.py" in script
+        assert "compileall" not in script

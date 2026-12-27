@@ -4183,3 +4183,123 @@ body { background: var(--surface-base); }
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+
+/* Build 115: restrained light-blue appearance. Layout and component rhythm are unchanged. */
+.app-shell[data-theme="light-blue"] {
+  --bg: #f3f7fc;
+  --bg-soft: #eaf1f8;
+  --panel: #ffffff;
+  --panel-2: #f4f8fc;
+  --panel-3: #e9f1f8;
+  --line: rgba(57, 91, 126, .14);
+  --line-strong: rgba(57, 91, 126, .23);
+  --text: #20364d;
+  --muted: #61778d;
+  --muted-2: #8094a7;
+  --green: #357dc2;
+  --green-2: #2867a7;
+  --green-glow: rgba(53, 125, 194, .13);
+  --danger: #c34f5d;
+  --warning: #a56a24;
+  background: var(--bg);
+  color: var(--text);
+}
+.app-shell[data-theme="light-blue"] .sidebar { background: rgba(248, 251, 255, .97); border-right-color: var(--line); }
+.app-shell[data-theme="light-blue"] .topbar { background: rgba(249, 252, 255, .92); border-bottom-color: var(--line); }
+.app-shell[data-theme="light-blue"] .statusbar { background: #eaf1f8; border-top-color: var(--line); color: #647d94; }
+.app-shell[data-theme="light-blue"] .statusbar strong { color: #315b80; }
+.app-shell[data-theme="light-blue"] .statusbar span { color: #8ca0b3; }
+.app-shell[data-theme="light-blue"] .page-heading h1,
+.app-shell[data-theme="light-blue"] .chat-heading h1 { color: #1c3550; }
+.app-shell[data-theme="light-blue"] .page-heading p,
+.app-shell[data-theme="light-blue"] .chat-heading p { color: #627b92; }
+.app-shell[data-theme="light-blue"] .eyebrow { color: #347dbb; }
+.app-shell[data-theme="light-blue"] .panel { background: linear-gradient(145deg, #ffffff, #f7faff); border-color: var(--line); box-shadow: 0 10px 28px rgba(37, 73, 110, .07); }
+.app-shell[data-theme="light-blue"] .panel-title strong { color: #243d57; }
+.app-shell[data-theme="light-blue"] .panel-title small { color: #71879c; }
+.app-shell[data-theme="light-blue"] .field-block > span,
+.app-shell[data-theme="light-blue"] .field-block > label,
+.app-shell[data-theme="light-blue"] .path-field label,
+.app-shell[data-theme="light-blue"] .settings-grid label > span,
+.app-shell[data-theme="light-blue"] .form-two-col label > span,
+.app-shell[data-theme="light-blue"] .custom-size-grid label { color: #4f6b85; }
+.app-shell[data-theme="light-blue"] input,
+.app-shell[data-theme="light-blue"] textarea,
+.app-shell[data-theme="light-blue"] select,
+.app-shell[data-theme="light-blue"] .model-chip { color: #233a51; background: #ffffff; border-color: var(--line-strong); color-scheme: light; }
+.app-shell[data-theme="light-blue"] select,
+.app-shell[data-theme="light-blue"] option { color: #233a51; background-color: #ffffff; }
+.app-shell[data-theme="light-blue"] input:focus,
+.app-shell[data-theme="light-blue"] textarea:focus,
+.app-shell[data-theme="light-blue"] select:focus { border-color: rgba(53, 125, 194, .62); box-shadow: 0 0 0 3px rgba(53, 125, 194, .12); }
+.app-shell[data-theme="light-blue"] .nav-item { color: #56718a; }
+.app-shell[data-theme="light-blue"] .nav-item:hover { background: #eaf2fa; color: #213d57; }
+.app-shell[data-theme="light-blue"] .nav-item.active { color: #245c91; background: linear-gradient(90deg, rgba(53, 125, 194, .16), rgba(53, 125, 194, .05)); border-color: rgba(53, 125, 194, .18); }
+.app-shell[data-theme="light-blue"] .nav-item.active svg { color: #347ec0; }
+.app-shell[data-theme="light-blue"] .sidebar-section-label,
+.app-shell[data-theme="light-blue"] .history-empty { color: #7d93a7; }
+.app-shell[data-theme="light-blue"] .history-item { color: #58738b; }
+.app-shell[data-theme="light-blue"] .history-item:hover { background: #eaf2fa; }
+.app-shell[data-theme="light-blue"] .brand-mark { border-color: rgba(70, 139, 199, .42); background: linear-gradient(145deg, #d9eafa, #c2dbf1 75%); color: #255a8b; box-shadow: 0 6px 24px rgba(49, 111, 170, .11); }
+.app-shell[data-theme="light-blue"] .brand-mark i { background: #4a91d0; box-shadow: 0 0 9px #4a91d0; }
+.app-shell[data-theme="light-blue"] .new-chat-button { color: #245d91; border-color: rgba(53, 125, 194, .25); background: linear-gradient(135deg, rgba(68, 143, 207, .14), rgba(58, 110, 166, .08)); }
+.app-shell[data-theme="light-blue"] .secondary-button { color: #355a7b; background: #edf4fb; border-color: var(--line-strong); }
+.app-shell[data-theme="light-blue"] .secondary-button:hover { background: #e1edf8; border-color: rgba(53, 125, 194, .38); }
+.app-shell[data-theme="light-blue"] .primary-button { background: linear-gradient(135deg, #347fc2, #2867a8); border-color: rgba(42, 103, 167, .3); color: #ffffff; box-shadow: 0 7px 18px rgba(35, 101, 166, .14); }
+.app-shell[data-theme="light-blue"] .primary-button:hover:not(:disabled) { background: linear-gradient(135deg, #428fd1, #2d72b6); }
+.app-shell[data-theme="light-blue"] .breadcrumb { color: #71889d; }
+.app-shell[data-theme="light-blue"] .breadcrumb strong { color: #25415d; }
+.app-shell[data-theme="light-blue"] .model-chip { background: #ffffff; }
+.app-shell[data-theme="light-blue"] .status-badge,
+.app-shell[data-theme="light-blue"] .engine-pill,
+.app-shell[data-theme="light-blue"] .saved-indicator { background: #edf4fb; color: #456985; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .info-row,
+.app-shell[data-theme="light-blue"] .about-caption,
+.app-shell[data-theme="light-blue"] .settings-info-panel p { color: #617a92; }
+.app-shell[data-theme="light-blue"] .local-llama-config { background: rgba(235, 243, 251, .82); }
+.app-shell[data-theme="light-blue"] .scanned-model-row,
+.app-shell[data-theme="light-blue"] .scan-path-row { background: rgba(61, 122, 180, .035); }
+.app-shell[data-theme="light-blue"] .chat-workspace.file-drop-active:after { box-shadow: inset 0 0 0 9999px rgba(48, 113, 179, .06); }
+.app-shell[data-theme="light-blue"] .file-drop-overlay { background: rgba(232, 241, 250, .88); }
+.app-shell[data-theme="light-blue"] .file-drop-overlay > div { background: rgba(249, 252, 255, .98); color: #24425e; border-color: rgba(53, 125, 194, .4); box-shadow: 0 18px 55px rgba(35, 82, 128, .15); }
+.app-shell[data-theme="light-blue"] .file-drop-overlay span { color: #607d98; }
+.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-track { background: #edf3f9; }
+.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #b7cde0, #8eabc5); border-color: #edf3f9; }
+.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #8eabc5, #7397b7); }
+.app-shell[data-theme="light-blue"] * { scrollbar-color: #9fb8d0 #edf3f9; }
+.app-shell[data-theme="light-blue"] .chat-transcript,
+.app-shell[data-theme="light-blue"] .chat-workspace,
+.app-shell[data-theme="light-blue"] .chat-composer,
+.app-shell[data-theme="light-blue"] .message-list,
+.app-shell[data-theme="light-blue"] .settings-card,
+.app-shell[data-theme="light-blue"] .runtime-card,
+.app-shell[data-theme="light-blue"] .media-card,
+.app-shell[data-theme="light-blue"] .training-card,
+.app-shell[data-theme="light-blue"] .model-card,
+.app-shell[data-theme="light-blue"] .modal-panel,
+.app-shell[data-theme="light-blue"] .dialog-panel,
+.app-shell[data-theme="light-blue"] .popover-panel,
+.app-shell[data-theme="light-blue"] .dropdown-menu { background: #ffffff; color: #233a51; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .message-bubble,
+.app-shell[data-theme="light-blue"] .assistant-message,
+.app-shell[data-theme="light-blue"] .user-message,
+.app-shell[data-theme="light-blue"] .chat-message { background: #f0f6fc; color: #2b435c; border-color: rgba(57, 91, 126, .12); }
+.app-shell[data-theme="light-blue"] .assistant-message a,
+.app-shell[data-theme="light-blue"] .chat-message a,
+.app-shell[data-theme="light-blue"] .inline-link { color: #286eae; }
+.app-shell[data-theme="light-blue"] pre,
+.app-shell[data-theme="light-blue"] .code-block,
+.app-shell[data-theme="light-blue"] .console-output,
+.app-shell[data-theme="light-blue"] .log-viewer { background: #eaf2fa; color: #294762; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .tab-button.active,
+.app-shell[data-theme="light-blue"] .segmented-control button.active { background: rgba(53, 125, 194, .13); color: #245d91; border-color: rgba(53, 125, 194, .24); }
+.app-shell[data-theme="light-blue"] .table-container,
+.app-shell[data-theme="light-blue"] table { background: #ffffff; color: #2b435c; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] th { background: #edf4fb; color: #43627e; }
+.app-shell[data-theme="light-blue"] td { border-color: var(--line); color: #344f68; }
+.app-shell[data-theme="light-blue"] .progress-track { background: #dce8f3; }
+.app-shell[data-theme="light-blue"] .toggle-switch { background: #c9d8e6; }
+.app-shell[data-theme="light-blue"] .toggle-switch.active { background: #4386c1; }
+.app-shell[data-theme="light-blue"] .modal-backdrop,
+.app-shell[data-theme="light-blue"] .dialog-backdrop { background: rgba(32, 54, 77, .24); }

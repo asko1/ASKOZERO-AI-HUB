@@ -164,7 +164,9 @@ check('DXGI diagnostics report adapter matching and PCI identity without trustin
   assert.ok(rust.includes('VEN_([0-9A-F]{4})'));
   assert.ok(rust.includes('DEV_([0-9A-F]{4})'));
   assert.ok(rust.includes("'PCI vendor/device'"));
-  assert.ok(rust.includes('PowerShell process bitness'));
+  assert.ok(rust.includes('Native DXGI enumeration failed. Error: {0}'));
+  assert.ok(!rust.includes('PowerShell process bitness'));
+  assert.ok(!rust.includes('Add-Type -TypeDefinition'));
   assert.ok(rust.includes('dxgi_diagnostic: item.get("dxgiDiagnostic")'));
   assert.ok(app.includes('ui.hardwareDxgiDiagnostic'));
 });

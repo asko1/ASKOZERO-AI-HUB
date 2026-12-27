@@ -50,30 +50,25 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     exit 2
 }
 
-# The data root is always ASKOZERO_DATA at the executable drive root,
-# unless the user explicitly selected another drive in Settings.
-$dataRoot = $null
-try {
-    $configuredRoot = (Get-ItemProperty -LiteralPath 'HKCU:\Software\ASKOZERO\AIHub' -Name 'DataRoot' -ErrorAction Stop).DataRoot
-    if ($configuredRoot -and [System.IO.Path]::IsPathRooted([string]$configuredRoot)) {
-        $dataRoot = [string]$configuredRoot
-    }
-} catch {}
-if (-not $dataRoot) {
-    $driveRoot = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($exe))
-    if (-not $driveRoot) {
-        Write-Frame 'Could not determine the drive containing ASKOZERO.exe.' Red
-        Read-Host 'Press Enter to close'
-        exit 3
-    }
-    $dataRoot = Join-Path $driveRoot 'ASKOZERO_DATA'
+# Diagnostics follow only the data directory explicitly selected by the user.
+# No executable-drive, C: or AppData fallback is permitted.
+function Get-SelectedDataRoot {
+    try {
+        $settings = Get-ItemProperty -LiteralPath 'HKCU:\Software\ASKOZERO\AIHub' -ErrorAction Stop
+        $configuredRoot = [string]$settings.DataRoot
+        $consent = [string]$settings.StorageRootExplicitV1
+        if ($consent -eq 'USER_SELECTED_V1' -and $configuredRoot -and [System.IO.Path]::IsPathRooted($configuredRoot) -and (Test-Path -LiteralPath $configuredRoot -PathType Container)) {
+            return $configuredRoot
+        }
+    } catch {}
+    return $null
 }
-$logDir = Join-Path $dataRoot 'logs'
-$journal = Join-Path $logDir 'processes.jsonl'
+$dataRoot = Get-SelectedDataRoot
+$journal = if ($dataRoot) { Join-Path (Join-Path $dataRoot 'logs') 'processes.jsonl' } else { $null }
 Write-Frame '  ASKOZERO AI HUB  |  LIVE DIAGNOSTICS' Cyan
 Write-Frame '  Existing process journal · no additional monitoring service' DarkGray
 Write-Frame ('  Application: ' + $exe) Gray
-Write-Frame ('  Journal:     ' + $journal) Gray
+if ($journal) { Write-Frame ('  Journal:     ' + $journal) Gray } else { Write-Frame '  Storage:     waiting for your data-folder selection in first-run setup' Yellow }
 Write-Frame '  ----------------------------------------------' DarkCyan
 Write-Frame '  Starting application. Close its window to end this console.' Green
 Write-Host ''
@@ -89,6 +84,22 @@ $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $e
 $lastMissingNotice = Get-Date '2000-01-01'
 while ($true) {
     $process.Refresh()
+    if (-not $journal) {
+        $dataRoot = Get-SelectedDataRoot
+        if ($dataRoot) {
+            $journal = Join-Path (Join-Path $dataRoot 'logs') 'processes.jsonl'
+            $position = 0L
+            Write-Frame ('Storage selected by user. Journal: ' + $journal) Green
+        } else {
+            if (((Get-Date) - $lastMissingNotice).TotalSeconds -ge 5) {
+                Write-Host 'Waiting: choose a data folder in ASKOZERO first-run setup. No default drive is used.' -ForegroundColor DarkGray
+                $lastMissingNotice = Get-Date
+            }
+            if ($process.HasExited) { break }
+            Start-Sleep -Milliseconds 450
+            continue
+        }
+    }
     if (Test-Path -LiteralPath $journal -PathType Leaf) {
         $stream = $null
         $reader = $null

@@ -407,10 +407,22 @@ class RustSourceContractTests(unittest.TestCase):
         root = Path(__file__).parents[1]
         script = (root / "tools" / "build_release.ps1").read_text(encoding="utf-8-sig")
         self.assertIn("PyInstaller", script)
-        self.assertIn("python\\runtime_bundle\\az_worker", script)
-        self.assertIn("'--bundles', 'nsis'", script)
-        config = (root / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")
-        self.assertIn('"../python/runtime_bundle/": "python-runtime/"', config)
+        self.assertIn("runtime_bundle", script)
+        self.assertIn("az_worker", script)
+        self.assertIn("verify_release_worker.py", script)
+        self.assertIn("Invoke-TauriBundleWithRetry", script)
+        config = json.loads((root / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        resources = config["bundle"]["resources"]
+        self.assertEqual(resources.get("../python/runtime_bundle/az_worker/"), "python-runtime/az_worker/")
+
+        worker_build = script.find("PyInstaller")
+        worker_verify = script.find("verify_release_worker.py")
+        tauri_bundle = script.rfind("Invoke-TauriBundleWithRetry")
+        self.assertGreaterEqual(worker_build, 0, "Release must build the PyInstaller Worker.")
+        self.assertGreaterEqual(worker_verify, 0, "Release must verify the staged Worker before Tauri bundling.")
+        self.assertGreaterEqual(tauri_bundle, 0, "Release must run the Tauri bundle command.")
+        self.assertLess(worker_build, tauri_bundle)
+        self.assertLess(worker_verify, tauri_bundle)
 
     def test_discovery_results_expose_real_sources_and_use_tauri_opener(self):
         rust = (ROOT / 'src-tauri' / 'src' / 'lib.rs').read_text(encoding='utf-8')
@@ -771,6 +783,45 @@ class AudioInputLimitSourceTests(unittest.TestCase):
         self.assertIn("Duration::from_secs(180)", synthesize)
         self.assertIn("temporary_files_are_removed_when_the_operation_exits", source)
 
+
+    def test_release_verifies_setup_before_normalizing_output_and_removing_target(self):
+        root = Path(__file__).parents[1]
+        script = (root / "tools" / "build_release.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("prepare_training_runtime.ps1", script)
+        self.assertIn("verify_installed_setup.ps1", script)
+        self.assertIn("finalize_release_output.ps1", script)
+        self.assertIn("src-tauri\\target", script)
+        verify_index = script.find("verify_installed_setup.ps1")
+        finalize_index = script.find("finalize_release_output.ps1")
+        target_cleanup_index = script.find("$cargoTargetRoot")
+        self.assertGreaterEqual(verify_index, 0)
+        self.assertGreater(finalize_index, verify_index)
+        self.assertGreater(target_cleanup_index, finalize_index)
+
+    def test_tauri_bundles_the_private_training_python_runtime(self):
+        root = Path(__file__).parents[1]
+        import json
+        config = json.loads((root / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        resources = config["bundle"]["resources"]
+        self.assertEqual(resources.get("../python/runtime_bundle/training_runtime/"), "training-runtime/")
+        hook = (root / "src-tauri" / "nsis" / "installer-hooks.nsh").read_text(encoding="utf-8-sig")
+        self.assertIn("training-runtime\\python\\python.exe", hook)
+        self.assertIn("AZI-SETUP-1206", hook)
+        verifier = (root / "tools" / "verify_installed_setup.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("training-runtime\\python\\python.exe", verifier)
+        self.assertIn(r"pip\s+26\.3\.1", verifier)
+
+    def test_light_blue_theme_is_saved_and_localized(self):
+        root = Path(__file__).parents[1]
+        app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
+        theme_copy = (root / "src" / "theme_localization.ts").read_text(encoding="utf-8")
+        styles = (root / "src" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn("about-theme-field", app)
+        self.assertIn("data-theme=", app)
+        self.assertIn('"light-blue"', app)
+        self.assertIn("light-blue", styles)
+        for locale in ("en", "zh", "hi", "es", "ar", "fr", "bn", "pt", "id", "ur", "ru", "de", "ja", "pcm", "arz"):
+            self.assertRegex(theme_copy, rf"\b{locale}: ")
 
 if __name__ == "__main__":
     unittest.main()

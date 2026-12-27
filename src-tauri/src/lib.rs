@@ -12,6 +12,8 @@ mod state;
 mod tasks;
 mod worker_protocol;
 mod windows_shell;
+#[cfg(windows)]
+mod native_dxgi;
 
 use chat::{ChatRequest, SynthesisRequest, SynthesisResponse};
 use config::{AppConfig, AppSnapshot, MigrationReport, MigrationWarning, ModelInfo, ModelProfile};
@@ -23,6 +25,7 @@ use state::AppState;
 use error::{command_error, command_error_with_detail, AppErrorCode};
 use std::{future::Future, panic::AssertUnwindSafe, path::{Path, PathBuf}, process::{ExitStatus, Stdio}, sync::OnceLock, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, process::{Child, Command}};
 use uuid::Uuid;
 
@@ -187,9 +190,13 @@ mod command_panic_boundary_tests {
 
 const DATA_ROOT_REGISTRY_KEY: &str = r"HKCU\Software\ASKOZERO\AIHub";
 const DATA_ROOT_REGISTRY_VALUE: &str = "DataRoot";
+const DATA_ROOT_CONSENT_VALUE: &str = "StorageRootExplicitV1";
+const DATA_ROOT_CONSENT_TOKEN: &str = "USER_SELECTED_V1";
+const DATA_ROOT_PENDING_VALUE: &str = "PendingDataRoot";
+const DATA_ROOT_NOT_SELECTED: &str = "Расположение данных ASKOZERO ещё не выбрано. Выберите папку хранения в первом запуске; приложение не будет самостоятельно выбирать диск или создавать ASKOZERO_DATA на C:.";
 
-/// Resolve a local Windows drive root (D:\) from any path on that drive.
-/// UNC/network paths and non-drive namespaces are rejected instead of silently choosing C:.
+/// Validates a local Windows drive path and returns its volume root.
+/// UNC/network paths and non-drive namespaces are rejected.
 #[cfg(windows)]
 fn windows_volume_root(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() {
@@ -208,17 +215,18 @@ fn windows_volume_root(path: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// The default data folder is always placed at the root of the volume that
-/// contains ASKOZERO.exe, not next to the executable and never in AppData.
-fn executable_volume_root() -> Result<PathBuf, String> {
+/// Used ONLY to locate data created by older releases that implicitly stored
+/// ASKOZERO_DATA beside the executable's volume. It is never an active/default
+/// storage resolver and this function must never create anything on that volume.
+fn legacy_executable_volume_root() -> Result<PathBuf, String> {
     let executable = std::env::current_exe()
-        .map_err(|error| format!("Не удалось определить расположение ASKOZERO.exe: {error}"))?;
+        .map_err(|error| format!("Не удалось определить расположение ASKOZERO.exe для поиска старых данных: {error}"))?;
     #[cfg(windows)]
     { windows_volume_root(&executable) }
     #[cfg(not(windows))]
     {
         executable.ancestors().last().map(Path::to_path_buf)
-            .ok_or_else(|| "Не удалось определить корень тома приложения".to_string())
+            .ok_or_else(|| "Не удалось определить корень тома старого расположения данных".to_string())
     }
 }
 
@@ -255,10 +263,106 @@ fn read_data_root_override() -> Option<PathBuf> {
 #[cfg(not(windows))]
 fn read_data_root_override() -> Option<PathBuf> { None }
 
+/// The consent marker distinguishes a user-confirmed location from legacy
+/// DataRoot values written by older builds or left by an interrupted setup.
+#[cfg(windows)]
+fn has_explicit_storage_consent() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let output = std::process::Command::new("reg.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["query", DATA_ROOT_REGISTRY_KEY, "/v", DATA_ROOT_CONSENT_VALUE])
+        .output().ok();
+    output.and_then(|output| {
+        if !output.status.success() { return None; }
+        String::from_utf8_lossy(&output.stdout).lines().find_map(|line| {
+            let (_, value) = line.split_once("REG_SZ")?;
+            Some(value.trim() == DATA_ROOT_CONSENT_TOKEN)
+        })
+    }).unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+fn has_explicit_storage_consent() -> bool { false }
+
+#[cfg(windows)]
+fn read_registry_path_value(value_name: &str) -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let output = std::process::Command::new("reg.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["query", DATA_ROOT_REGISTRY_KEY, "/v", value_name])
+        .output().ok()?;
+    if !output.status.success() { return None; }
+    String::from_utf8_lossy(&output.stdout).lines().find_map(|line| {
+        let (_, value) = line.split_once("REG_SZ")?;
+        let value = value.trim();
+        (!value.is_empty()).then(|| PathBuf::from(value))
+    })
+}
+
+#[cfg(windows)]
+fn write_registry_path_value(value_name: &str, path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let output = std::process::Command::new("reg.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["add", DATA_ROOT_REGISTRY_KEY, "/v", value_name, "/t", "REG_SZ", "/d"])
+        .arg(path.as_os_str())
+        .args(["/f"])
+        .output().map_err(|error| format!("Не удалось сохранить путь {value_name} в настройках Windows: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("Windows не сохранила путь {value_name}: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn delete_registry_value(value_name: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let output = std::process::Command::new("reg.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["delete", DATA_ROOT_REGISTRY_KEY, "/v", value_name, "/f"])
+        .output().map_err(|error| format!("Не удалось удалить временный параметр {value_name}: {error}"))?;
+    if output.status.success() { return Ok(()); }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stderr.to_lowercase().contains("unable to find") || stderr.to_lowercase().contains("не удается найти") { return Ok(()); }
+    Err(format!("Не удалось очистить временный параметр {value_name}: {}", stderr.trim()))
+}
+
+#[cfg(windows)]
+fn read_pending_data_root() -> Option<PathBuf> { read_registry_path_value(DATA_ROOT_PENDING_VALUE) }
+
+#[cfg(not(windows))]
+fn read_pending_data_root() -> Option<PathBuf> { None }
+
+#[cfg(windows)]
+fn write_pending_data_root(path: &Path) -> Result<(), String> {
+    write_registry_path_value(DATA_ROOT_PENDING_VALUE, path)
+}
+
+#[cfg(not(windows))]
+fn write_pending_data_root(_path: &Path) -> Result<(), String> {
+    Err("Изменение расположения данных поддерживается в Windows-версии ASKOZERO.".into())
+}
+
+#[cfg(windows)]
+fn clear_pending_data_root() -> Result<(), String> { delete_registry_value(DATA_ROOT_PENDING_VALUE) }
+
+#[cfg(not(windows))]
+fn clear_pending_data_root() -> Result<(), String> { Ok(()) }
+
+/// Returns a user-confirmed path only. An old registry path without the
+/// consent marker is migration input, never an active/default location.
 #[cfg(windows)]
 fn selected_data_root_override() -> Result<Option<PathBuf>, String> {
+    if !has_explicit_storage_consent() { return Ok(None); }
     match read_data_root_override() {
-        Some(path) => Ok(Some(windows_volume_root(&path)?.join("ASKOZERO_DATA"))),
+        Some(path) => {
+            let _ = windows_volume_root(&path)?;
+            Ok(Some(path))
+        }
         None => Ok(None),
     }
 }
@@ -267,15 +371,95 @@ fn selected_data_root_override() -> Result<Option<PathBuf>, String> {
 fn selected_data_root_override() -> Result<Option<PathBuf>, String> { Ok(None) }
 
 pub(crate) fn app_data_dir(_app: &AppHandle) -> Result<PathBuf, String> {
-    #[cfg(windows)]
-    {
-        if let Some(path) = selected_data_root_override()? { return Ok(path); }
-        Ok(executable_volume_root()?.join("ASKOZERO_DATA"))
+    match selected_data_root_override()? {
+        Some(path) if path.is_dir() => Ok(path),
+        Some(path) => Err(format!("Выбранное расположение ASKOZERO недоступно: {}. Подключите диск или выберите другое место. Автоматический переход на другой диск запрещён.", path.display())),
+        None => Err(DATA_ROOT_NOT_SELECTED.into()),
     }
-    #[cfg(not(windows))]
-    {
-        _app.path().app_data_dir().map_err(|e| format!("Не удалось определить папку данных: {e}"))
+}
+
+fn legacy_roaming_app_data_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(PathBuf::from).map(|path| path.join("com.askozero.aihub"))
+}
+
+fn legacy_local_app_data_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).map(|path| path.join("com.askozero.aihub"))
+}
+
+/// Checks that a previously user-selected directory still exists and is
+/// writable. This probe is only ever created inside the previously selected
+/// directory; a failed check never triggers a fallback path.
+fn validate_existing_selected_root(path: &Path) -> Result<(), String> {
+    if !path.is_dir() {
+        return Err(format!("Выбранная папка данных не найдена: {}. Выберите новое расположение; ASKOZERO не будет создавать копию на другом диске.", path.display()));
     }
+    let probe = path.join(format!(".askozero-startup-write-test-{}", Uuid::new_v4().simple()));
+    std::fs::write(&probe, b"ASKOZERO explicit storage root probe")
+        .map_err(|error| format!("Нет доступа к выбранной папке данных {}: {error}", path.display()))?;
+    std::fs::remove_file(&probe)
+        .map_err(|error| format!("Не удалось удалить временную проверку из {}: {error}", path.display()))?;
+    Ok(())
+}
+
+/// Tauri's WebView2, cache and log paths use this override. TEMP/TMP are also
+/// redirected before any worker/runtime threads start, so child tools inherit
+/// the same user-selected storage location.
+fn prepare_selected_runtime_directories(root: &Path) -> Result<(), String> {
+    validate_existing_selected_root(root)?;
+
+    // Every persistent ASKOZERO/Tauri directory is nested below the exact
+    // root explicitly selected by the user. Do not leave WebView2, config,
+    // cache, log or temp data in the Windows profile or executable drive.
+    for name in ["config", "webview2", "cache", "logs", "temp"] {
+        let directory = root.join(name);
+        std::fs::create_dir_all(&directory).map_err(|error| format!(
+            "Не удалось подготовить каталог {} внутри выбранного хранилища {}: {error}",
+            directory.display(), root.display()
+        ))?;
+    }
+
+    // Child tools inherit these locations. Set them before Tokio, Worker,
+    // WebView and model/media subprocesses start. This keeps common AI-model
+    // and package caches under the same user-approved storage root rather
+    // than silently using profile defaults such as C:\Users\...\.cache.
+    let cache = root.join("cache");
+    let environment_directories = [
+        ("TEMP", root.join("temp")),
+        ("TMP", root.join("temp")),
+        ("TMPDIR", root.join("temp")),
+        ("XDG_CACHE_HOME", cache.clone()),
+        ("HF_HOME", cache.join("huggingface")),
+        ("HF_HUB_CACHE", cache.join("huggingface").join("hub")),
+        ("HUGGINGFACE_HUB_CACHE", cache.join("huggingface").join("hub")),
+        ("HF_DATASETS_CACHE", cache.join("huggingface").join("datasets")),
+        ("HF_MODULES_CACHE", cache.join("huggingface").join("modules")),
+        ("HF_ASSETS_CACHE", cache.join("huggingface").join("assets")),
+        ("TRANSFORMERS_CACHE", cache.join("transformers")),
+        ("DIFFUSERS_CACHE", cache.join("diffusers")),
+        ("TORCH_HOME", cache.join("torch")),
+        ("TORCHINDUCTOR_CACHE_DIR", cache.join("torchinductor")),
+        ("TORCH_EXTENSIONS_DIR", cache.join("torch-extensions")),
+        ("TRITON_CACHE_DIR", cache.join("triton")),
+        ("NUMBA_CACHE_DIR", cache.join("numba")),
+        ("CUPY_CACHE_DIR", cache.join("cupy")),
+        ("CUDA_CACHE_PATH", cache.join("cuda")),
+        ("SENTENCE_TRANSFORMERS_HOME", cache.join("sentence-transformers")),
+        ("PYTHONPYCACHEPREFIX", cache.join("python-bytecode")),
+        ("MPLCONFIGDIR", root.join("config").join("matplotlib")),
+        ("YOLO_CONFIG_DIR", root.join("config").join("ultralytics")),
+        ("PIP_CACHE_DIR", cache.join("pip")),
+        ("UV_CACHE_DIR", cache.join("uv")),
+    ];
+    for (name, directory) in &environment_directories {
+        std::fs::create_dir_all(directory).map_err(|error| format!(
+            "Не удалось подготовить каталог {name} внутри выбранного хранилища {}: {error}",
+            directory.display()
+        ))?;
+    }
+    for (name, directory) in environment_directories {
+        std::env::set_var(name, directory.to_string_lossy().as_ref());
+    }
+    Ok(())
 }
 
 fn files_are_identical(left: &Path, right: &Path) -> Result<bool, String> {
@@ -297,78 +481,275 @@ fn files_are_identical(left: &Path, right: &Path) -> Result<bool, String> {
     }
 }
 
-/// Copies files without replacing user data. Identical destination files are
-/// accepted; different files at the same relative path stop the operation.
-fn copy_missing_tree(source: &Path, destination: &Path, depth: usize) -> Result<(), String> {
-    if depth > 64 { return Err("Слишком глубокая структура папки данных; копирование остановлено.".into()); }
+/// Copies a file to a new path without replacing an existing file.
+fn copy_file_new(source: &Path, destination: &Path) -> Result<(), String> {
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать {}: {e}", parent.display()))?;
+    }
+    let mut input = std::fs::File::open(source).map_err(|e| format!("Не удалось открыть источник {}: {e}", source.display()))?;
+    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(destination)
+        .map_err(|e| format!("Не удалось создать целевой файл {}: {e}", destination.display()))?;
+    if let Err(error) = std::io::copy(&mut input, &mut output) {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(format!("Не удалось скопировать {}: {error}", source.display()));
+    }
+    if let Err(error) = output.sync_all() {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(format!("Не удалось зафиксировать копию {}: {error}", destination.display()));
+    }
+    Ok(())
+}
+
+fn unique_conflict_path(
+    source: &Path,
+    destination_root: &Path,
+    source_label: &str,
+    relative: &Path,
+    is_dir: bool,
+) -> Result<PathBuf, String> {
+    let parent = relative.parent().unwrap_or_else(|| Path::new(""));
+    let file_name = relative.file_name().ok_or_else(|| "Не удалось определить имя конфликтующего файла.".to_string())?;
+    let conflict_parent = destination_root.join("migration_conflicts").join(source_label).join(parent);
+    std::fs::create_dir_all(&conflict_parent).map_err(|e| format!("Не удалось создать архив конфликтов {}: {e}", conflict_parent.display()))?;
+    let original = conflict_parent.join(file_name);
+    for index in 0..10_000u32 {
+        let candidate = if index == 0 {
+            original.clone()
+        } else {
+            let name = file_name.to_string_lossy();
+            let suffix = format!(".conflict-{index}");
+            if is_dir {
+                conflict_parent.join(format!("{name}{suffix}"))
+            } else {
+                let path = Path::new(name.as_ref());
+                let stem = path.file_stem().unwrap_or(file_name).to_string_lossy();
+                match path.extension() {
+                    Some(extension) => conflict_parent.join(format!("{stem}{suffix}.{}", extension.to_string_lossy())),
+                    None => conflict_parent.join(format!("{name}{suffix}")),
+                }
+            }
+        };
+        if !candidate.exists() { return Ok(candidate); }
+        if !is_dir && candidate.is_file() && files_are_identical(source, &candidate)? {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("Не удалось подобрать свободное имя для архива конфликта {}", original.display()))
+}
+
+fn copy_tree_new(source: &Path, destination: &Path, depth: usize) -> Result<(), String> {
+    if depth > 64 { return Err("Слишком глубокая структура папки данных; архивирование остановлено.".into()); }
+    let metadata = std::fs::symlink_metadata(source).map_err(|e| format!("Не удалось проверить источник {}: {e}", source.display()))?;
+    if metadata.file_type().is_symlink() { return Ok(()); }
+    if metadata.is_file() { return copy_file_new(source, destination); }
+    if !metadata.is_dir() { return Ok(()); }
+    std::fs::create_dir(destination).map_err(|e| format!("Не удалось создать архивный каталог {}: {e}", destination.display()))?;
+    for entry in std::fs::read_dir(source).map_err(|e| format!("Не удалось прочитать {}: {e}", source.display()))? {
+        let entry = entry.map_err(|e| format!("Не удалось прочитать элемент папки данных: {e}"))?;
+        copy_tree_new(&entry.path(), &destination.join(entry.file_name()), depth + 1)?;
+    }
+    Ok(())
+}
+
+/// Migrates one legacy tree into the user-selected data root. Identical files
+/// are skipped. Different files are preserved under migration_conflicts/<source>
+/// rather than overwriting either copy or aborting the entire migration.
+fn copy_tree_preserving_conflicts(
+    source_root: &Path,
+    source: &Path,
+    destination_root: &Path,
+    conflict_root: &Path,
+    source_label: &str,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > 64 { return Err("Слишком глубокая структура старого хранилища; перенос остановлен.".into()); }
     let metadata = match std::fs::symlink_metadata(source) {
         Ok(value) => value,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(format!("Не удалось проверить источник {}: {error}", source.display())),
     };
     if metadata.file_type().is_symlink() { return Ok(()); }
+    let relative = source.strip_prefix(source_root).map_err(|_| "Источник миграции вышел за пределы исходного хранилища.".to_string())?;
+    let destination = destination_root.join(relative);
+
     if metadata.is_file() {
-        match std::fs::symlink_metadata(destination) {
-            Ok(existing) if existing.file_type().is_symlink() => return Err(format!("Конфликт переноса: целевой путь является символической ссылкой: {}", destination.display())),
-            Ok(existing) if existing.is_file() => {
-                if files_are_identical(source, destination)? { return Ok(()); }
-                return Err(format!("Конфликт переноса: файл уже существует и отличается от исходного: {}. Ничего не перезаписано.", destination.display()));
+        match std::fs::symlink_metadata(&destination) {
+            Ok(existing) if existing.is_file() && !existing.file_type().is_symlink() => {
+                if files_are_identical(source, &destination)? { return Ok(()); }
             }
-            Ok(_) => return Err(format!("Конфликт переноса: вместо файла уже существует другой объект: {}", destination.display())),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
-            Err(error) => return Err(format!("Не удалось проверить {}: {error}", destination.display())),
+            Ok(_) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return copy_file_new(source, &destination),
+            Err(error) => return Err(format!("Не удалось проверить назначение {}: {error}", destination.display())),
         }
-        if let Some(parent) = destination.parent() { std::fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать {}: {e}", parent.display()))?; }
-        let mut input = std::fs::File::open(source).map_err(|e| format!("Не удалось открыть источник {}: {e}", source.display()))?;
-        let mut output = match std::fs::OpenOptions::new().write(true).create_new(true).open(destination) {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                let existing = std::fs::symlink_metadata(destination).map_err(|e| format!("Не удалось проверить {}: {e}", destination.display()))?;
-                if existing.file_type().is_symlink() || !existing.is_file() {
-                    return Err(format!("Конфликт переноса: целевой путь занят другим объектом: {}", destination.display()));
-                }
-                if files_are_identical(source, destination)? { return Ok(()); }
-                return Err(format!("Конфликт переноса: файл уже существует и отличается от исходного: {}. Ничего не перезаписано.", destination.display()));
-            }
-            Err(error) => return Err(format!("Не удалось создать целевой файл {}: {error}", destination.display())),
-        };
-        if let Err(error) = std::io::copy(&mut input, &mut output) {
-            drop(output);
-            let _ = std::fs::remove_file(destination);
-            return Err(format!("Не удалось скопировать {}: {error}", source.display()));
-        }
-        output.sync_all().map_err(|e| format!("Не удалось зафиксировать копию {}: {e}", destination.display()))?;
+        let destination_prefix = destination_root.strip_prefix(conflict_root).unwrap_or_else(|_| Path::new(""));
+        let conflict_relative = destination_prefix.join(relative);
+        let conflict = unique_conflict_path(source, conflict_root, source_label, &conflict_relative, false)?;
+        if conflict.is_file() && files_are_identical(source, &conflict)? { return Ok(()); }
+        copy_file_new(source, &conflict).map_err(|e| format!("Конфликт {} сохранён не полностью: {e}", conflict_relative.display()))?;
+        eprintln!("[Storage Migration][CONFLICT_PRESERVED] source={} archive={}", source.display(), conflict.display());
         return Ok(());
     }
+
     if !metadata.is_dir() { return Ok(()); }
-    match std::fs::symlink_metadata(destination) {
-        Ok(existing) if existing.file_type().is_symlink() || !existing.is_dir() => return Err(format!("Конфликт переноса: целевой каталог занят другим объектом: {}", destination.display())),
-        Ok(_) => {},
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::create_dir_all(destination).map_err(|e| format!("Не удалось создать {}: {e}", destination.display()))?,
-        Err(error) => return Err(format!("Не удалось проверить {}: {error}", destination.display())),
+    match std::fs::symlink_metadata(&destination) {
+        Ok(existing) if existing.is_dir() && !existing.file_type().is_symlink() => {},
+        Ok(_) => {
+            let destination_prefix = destination_root.strip_prefix(conflict_root).unwrap_or_else(|_| Path::new(""));
+            let conflict_relative = destination_prefix.join(relative);
+            let conflict = unique_conflict_path(source, conflict_root, source_label, &conflict_relative, true)?;
+            copy_tree_new(source, &conflict, depth + 1)?;
+            eprintln!("[Storage Migration][DIRECTORY_CONFLICT_PRESERVED] source={} archive={}", source.display(), conflict.display());
+            return Ok(());
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(&destination).map_err(|e| format!("Не удалось создать {}: {e}", destination.display()))?;
+        }
+        Err(error) => return Err(format!("Не удалось проверить каталог {}: {error}", destination.display())),
     }
-    let entries = std::fs::read_dir(source).map_err(|e| format!("Не удалось прочитать {}: {e}", source.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("Не удалось прочитать элемент папки данных: {e}"))?;
-        copy_missing_tree(&entry.path(), &destination.join(entry.file_name()), depth + 1)?;
+    for entry in std::fs::read_dir(source).map_err(|e| format!("Не удалось прочитать {}: {e}", source.display()))? {
+        let entry = entry.map_err(|e| format!("Не удалось прочитать элемент старого хранилища: {e}"))?;
+        copy_tree_preserving_conflicts(source_root, &entry.path(), destination_root, conflict_root, source_label, depth + 1)?;
     }
     Ok(())
+}
+
+fn migrate_legacy_sources_into_once(target: &Path, previous_root: Option<&Path>) -> Result<(), String> {
+    let marker = target.join(".explicit_storage_migration_v1_complete");
+    if marker.is_file() { return Ok(()); }
+
+    let mut sources: Vec<(String, PathBuf, PathBuf)> = Vec::new();
+    if let Some(previous) = previous_root {
+        if previous.is_dir() && !same_storage_path(previous, target) {
+            if storage_paths_overlap(previous, target) {
+                return Err(format!(
+                    "Выбранная папка {} пересекается с прежним хранилищем {}. Выберите отдельную папку, чтобы ASKOZERO не копировал каталог внутрь самого себя.",
+                    target.display(), previous.display()
+                ));
+            }
+            sources.push(("previous-selected-root".into(), previous.to_path_buf(), target.to_path_buf()));
+        }
+    }
+
+    // Read-only compatibility import for old releases that used an inferred
+    // drive. These paths are consulted ONLY after the user chose a destination;
+    // they are never active roots and are never created by this release.
+    let mut legacy_drive_roots = Vec::new();
+    if let Ok(volume) = legacy_executable_volume_root() {
+        legacy_drive_roots.push(("legacy-executable-drive", volume.join("ASKOZERO_DATA")));
+    }
+    #[cfg(windows)]
+    if let Some(system_drive) = std::env::var_os("SystemDrive") {
+        let drive = system_drive.to_string_lossy().trim().trim_end_matches(|ch: char| ch == '\\' || ch == '/').to_string();
+        if drive.len() == 2 && drive.ends_with(':') {
+            legacy_drive_roots.push(("legacy-system-drive", PathBuf::from(format!("{}\\ASKOZERO_DATA", drive))));
+        }
+    }
+    for (label, legacy_root) in legacy_drive_roots {
+        if legacy_root.is_dir() && !same_storage_path(&legacy_root, target)
+            && !sources.iter().any(|(_, path, _)| same_storage_path(path, &legacy_root))
+        {
+            if storage_paths_overlap(&legacy_root, target) {
+                return Err(format!(
+                    "Выбранная папка {} пересекается со старым хранилищем {}. Выберите независимую папку; старые данные не изменены.",
+                    target.display(), legacy_root.display()
+                ));
+            }
+            sources.push((label.into(), legacy_root, target.to_path_buf()));
+        }
+    }
+
+    if let Some(legacy_appdata) = legacy_roaming_app_data_dir() {
+        if legacy_appdata.is_dir() && !same_storage_path(&legacy_appdata, target)
+            && !sources.iter().any(|(_, path, _)| same_storage_path(path, &legacy_appdata))
+        {
+            if storage_paths_overlap(&legacy_appdata, target) {
+                return Err(format!("Выбранное хранилище {} пересекается с прежними данными AppData {}. Выберите отдельную папку.", target.display(), legacy_appdata.display()));
+            }
+            sources.push(("legacy-tauri-roaming-data".into(), legacy_appdata.clone(), target.to_path_buf()));
+        }
+    }
+
+    // Preserve the old WebView2 local-data tree (including localStorage,
+    // IndexedDB and cookies) before Tauri's localData directory is redirected.
+    if let Some(legacy_local_data) = legacy_local_app_data_dir() {
+        let webview_target = target.join("webview2");
+        if legacy_local_data.is_dir() && !same_storage_path(&legacy_local_data, &webview_target)
+            && !sources.iter().any(|(_, path, _)| same_storage_path(path, &legacy_local_data))
+        {
+            if storage_paths_overlap(&legacy_local_data, &webview_target) {
+                return Err(format!("Выбранный профиль WebView2 {} пересекается со старым профилем {}. Выберите отдельное хранилище.", webview_target.display(), legacy_local_data.display()));
+            }
+            sources.push(("legacy-tauri-webview-local-data".into(), legacy_local_data.clone(), webview_target));
+        }
+    }
+
+    if let Some(local_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        let legacy_crash_logs = local_data.join("ASKOZERO AI Hub");
+        let crash_log_target = target.join("logs").join("legacy-crash-logs");
+        if legacy_crash_logs.is_dir() && !same_storage_path(&legacy_crash_logs, &crash_log_target) {
+            sources.push(("legacy-local-crash-logs".into(), legacy_crash_logs, crash_log_target));
+        }
+    }
+
+    for (label, source_root, destination_root) in sources {
+        if storage_paths_overlap(&source_root, &destination_root) {
+            return Err(format!("Нельзя переносить хранилище внутрь самого себя: {} → {}. Выберите отдельную папку.", source_root.display(), destination_root.display()));
+        }
+        copy_tree_preserving_conflicts(&source_root, &source_root, &destination_root, target, &label, 0)?;
+        eprintln!("[Storage Migration][SOURCE_IMPORTED] source={} destination={} label={label}", source_root.display(), destination_root.display());
+    }
+
+    let marker_tmp = target.join(format!(".explicit_storage_migration_v1_{}.tmp", Uuid::new_v4().simple()));
+    std::fs::write(&marker_tmp, b"user-selected-storage-root; conflicts-preserved; source-files-retained\n")
+        .map_err(|e| format!("Не удалось записать маркер завершения переноса: {e}"))?;
+    std::fs::rename(&marker_tmp, &marker).map_err(|e| {
+        let _ = std::fs::remove_file(&marker_tmp);
+        format!("Не удалось зафиксировать завершение переноса: {e}")
+    })?;
+    Ok(())
+}
+
+/// Migration is idempotent: identical files are skipped and conflicts are
+/// archived. Retry transient Windows sharing violations while the previous
+/// WebView2 process finishes releasing its profile after a storage switch.
+fn migrate_legacy_sources_into(target: &Path, previous_root: Option<&Path>) -> Result<(), String> {
+    let mut last_error = None;
+    for attempt in 0..8 {
+        match migrate_legacy_sources_into_once(target, previous_root) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                last_error = Some(error.clone());
+                if attempt < 7 {
+                    eprintln!("[Storage Migration][RETRY] attempt={} reason={}", attempt + 1, error);
+                    std::thread::sleep(Duration::from_millis(450));
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "Не удалось завершить перенос старых данных.".into()))
+}
+
+fn migrate_legacy_app_data(app: &AppHandle) -> Result<(), String> {
+    let current = app_data_dir(app)?;
+    migrate_legacy_sources_into(&current, None)
 }
 
 fn write_data_root_override(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
+        // Persist the selected path first and the explicit-consent marker last.
+        // A crash before the marker leaves the path inert: startup still asks.
+        write_registry_path_value(DATA_ROOT_REGISTRY_VALUE, path)?;
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         let output = std::process::Command::new("reg.exe")
             .creation_flags(CREATE_NO_WINDOW)
-            .args(["add", DATA_ROOT_REGISTRY_KEY, "/v", DATA_ROOT_REGISTRY_VALUE, "/t", "REG_SZ", "/d"])
-            .arg(path.as_os_str())
-            .args(["/f"])
-            .output().map_err(|error| format!("Не удалось сохранить выбор диска в настройках Windows: {error}"))?;
+            .args(["add", DATA_ROOT_REGISTRY_KEY, "/v", DATA_ROOT_CONSENT_VALUE, "/t", "REG_SZ", "/d", DATA_ROOT_CONSENT_TOKEN, "/f"])
+            .output().map_err(|error| format!("Путь записан, но Windows не смогла зафиксировать подтверждение выбора: {error}"))?;
         if !output.status.success() {
-            let details = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Windows не сохранила расположение данных: {}", details.trim()));
+            return Err(format!("Путь подготовлен, но выбор не подтверждён в настройках Windows: {}. Исходные данные сохранены; повторно выберите папку.", String::from_utf8_lossy(&output.stderr).trim()));
         }
         if let Ok(mut cache) = data_root_override_cache().write() { *cache = Some(Some(path.to_path_buf())); }
         Ok(())
@@ -377,44 +758,64 @@ fn write_data_root_override(path: &Path) -> Result<(), String> {
     { let _ = path; Err("Изменение диска хранения поддерживается в Windows-версии ASKOZERO.".into()) }
 }
 
+fn storage_path_key(path: &Path) -> String {
+    let mut value = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    while value.len() > 3 && value.ends_with('\\') { value.pop(); }
+    value
+}
+
 fn same_storage_path(left: &Path, right: &Path) -> bool {
     #[cfg(windows)]
-    {
-        let key = |path: &Path| {
-            let mut value = path.to_string_lossy().replace('/', "\\").to_lowercase();
-            while value.len() > 3 && value.ends_with('\\') { value.pop(); }
-            value
-        };
-        key(left) == key(right)
-    }
+    { storage_path_key(left) == storage_path_key(right) }
     #[cfg(not(windows))]
     { left == right }
 }
 
-fn data_root_for_selected_path(selected_path: &Path) -> Result<PathBuf, String> {
+fn storage_paths_overlap(left: &Path, right: &Path) -> bool {
     #[cfg(windows)]
-    { Ok(windows_volume_root(selected_path)?.join("ASKOZERO_DATA")) }
+    {
+        let left = storage_path_key(left);
+        let right = storage_path_key(right);
+        left == right || left.starts_with(&(right.clone() + "\\")) || right.starts_with(&(left + "\\"))
+    }
     #[cfg(not(windows))]
-    { let _ = selected_path; Err("Выбор диска хранения доступен в Windows-версии ASKOZERO.".into()) }
+    { left == right || left.starts_with(right) || right.starts_with(left) }
 }
 
-fn migrate_legacy_app_data(app: &AppHandle) -> Result<(), String> {
-    let legacy = app.path().app_data_dir().map_err(|e| format!("Не удалось проверить прежнее хранилище: {e}"))?;
-    let current = app_data_dir(app)?;
-    if same_storage_path(&legacy, &current) || !legacy.is_dir() { return Ok(()); }
-    let marker = current.join(".legacy_appdata_imported");
-    if marker.is_file() { return Ok(()); }
-    copy_missing_tree(&legacy, &current, 0)?;
-    // Build 77 also wrote crash diagnostics to a separate LocalAppData folder.
-    if let Some(local_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        let legacy_crash_logs = local_data.join("ASKOZERO AI Hub");
-        if legacy_crash_logs.is_dir() {
-            copy_missing_tree(&legacy_crash_logs, &current.join("legacy-crash-logs"), 0)?;
-        }
+fn ensure_data_root_is_separate_from_installation(data_root: &Path, install_dir: &Path) -> Result<(), String> {
+    if storage_paths_overlap(data_root, install_dir) {
+        return Err(format!(
+            "Папка данных {} пересекается с папкой установленного приложения {}. Выберите отдельное расположение. ASKOZERO не будет хранить пользовательские файлы внутри каталога программы.",
+            data_root.display(), install_dir.display()
+        ));
     }
-    std::fs::write(&marker, b"copied-without-overwriting-source\n")
-        .map_err(|e| format!("Не удалось завершить перенос прежних данных: {e}"))?;
     Ok(())
+}
+
+fn data_root_for_selected_path(selected_path: &Path) -> Result<PathBuf, String> {
+    #[cfg(windows)]
+    {
+        let selected = selected_path.canonicalize().map_err(|e| format!("Не удалось открыть выбранную папку {}: {e}", selected_path.display()))?;
+        let volume_root = windows_volume_root(&selected)?;
+        if !selected.is_dir() { return Err("Выберите существующую папку для размещения данных ASKOZERO.".into()); }
+        let target = if same_storage_path(&selected, &volume_root) {
+            volume_root.join("ASKOZERO_DATA")
+        } else if selected.file_name().is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("ASKOZERO_DATA")) {
+            selected
+        } else {
+            // The user chooses the parent directory. ASKOZERO_DATA is created only
+            // inside that explicitly selected location, never at an inferred drive root.
+            selected.join("ASKOZERO_DATA")
+        };
+        let executable = std::env::current_exe()
+            .map_err(|error| format!("Не удалось определить папку установленного ASKOZERO: {error}"))?;
+        let install_dir = executable.parent()
+            .ok_or_else(|| "Не удалось определить папку установленного ASKOZERO.".to_string())?;
+        ensure_data_root_is_separate_from_installation(&target, install_dir)?;
+        Ok(target)
+    }
+    #[cfg(not(windows))]
+    { let _ = selected_path; Err("Выбор расположения данных поддерживается в Windows-версии ASKOZERO.".into()) }
 }
 
 /// Read an external worker's output file without trusting its reported size.
@@ -565,12 +966,31 @@ fn load_config_from_files(path: &Path, backup: &Path, max_bytes: usize) -> Resul
 
 fn normalize_default_workspace_path(app: &AppHandle, config: &mut AppConfig) {
     if config.workspace_dir.trim().is_empty() { return; }
-    let Ok(legacy_root) = app.path().app_data_dir() else { return; };
-    let legacy_workspace = legacy_root.join("workspace");
     let configured = PathBuf::from(config.workspace_dir.trim());
-    if same_storage_path(&configured, &legacy_workspace) {
-        if let Ok(new_workspace) = app_data_dir(app) {
-            config.workspace_dir = new_workspace.join("workspace").to_string_lossy().to_string();
+
+    // Older builds could persist an inferred default Workspace under the
+    // executable's drive, the system drive, or Tauri AppData. Those were
+    // application defaults, not user-selected custom workspaces. Rebase only
+    // those known legacy defaults onto the new explicitly selected root.
+    let mut legacy_default_workspaces = Vec::new();
+    if let Ok(volume) = legacy_executable_volume_root() {
+        legacy_default_workspaces.push(volume.join("ASKOZERO_DATA").join("workspace"));
+    }
+    #[cfg(windows)]
+    if let Some(system_drive) = std::env::var_os("SystemDrive") {
+        let drive = system_drive.to_string_lossy().trim().trim_end_matches(|ch: char| ch == '\\' || ch == '/').to_string();
+        if drive.len() == 2 && drive.ends_with(':') {
+            legacy_default_workspaces.push(PathBuf::from(format!("{}\\ASKOZERO_DATA\\workspace", drive)));
+        }
+    }
+    if let Some(legacy_root) = legacy_roaming_app_data_dir() {
+        legacy_default_workspaces.push(legacy_root.join("workspace"));
+    }
+
+    if legacy_default_workspaces.iter().any(|legacy| same_storage_path(&configured, legacy)) {
+        if let Ok(new_root) = app_data_dir(app) {
+            config.workspace_dir = new_root.join("workspace").to_string_lossy().to_string();
+            eprintln!("[Storage Root][LEGACY_WORKSPACE_REBASED] {}", config.workspace_dir);
         }
     }
 }
@@ -583,7 +1003,7 @@ fn load_config(app: &AppHandle) -> Result<AppConfig, String> {
     } else {
         // Read old settings only; never create or write an AppData directory.
         let mut legacy_config = None;
-        if let Ok(legacy_dir) = app.path().app_data_dir() {
+        if let Some(legacy_dir) = legacy_roaming_app_data_dir() {
             let legacy = legacy_dir.join("config").join("app_config.json");
             let legacy_backup = legacy.with_extension("json.bak");
             if legacy.is_file() || legacy_backup.is_file() {
@@ -623,6 +1043,14 @@ async fn record_frontend_error(
 
 #[tauri::command]
 async fn get_app_state(app: AppHandle, state: State<'_, AppState>) -> Result<AppSnapshot, String> {
+    // First launch is intentionally storage-free until the user chooses a path.
+    // Do not run QA, migration, config reads or journal reads against an inferred drive.
+    if selected_data_root_override()?.is_none() {
+        let config = AppConfig::default();
+        *state.config.write().await = config.clone();
+        *state.journal_cache.lock().await = Vec::new();
+        return Ok(AppSnapshot { config, journal: Vec::new() });
+    }
     // Startup QA reads config, backup and chat history. Acquire both persistence
     // locks before inspecting them so diagnostics cannot catch a rename window.
     let config_io_guard = state.config_save_lock.clone().lock_owned().await;
@@ -785,6 +1213,9 @@ fn load_chat_history_from_files(path: &Path, backup: &Path, max_bytes: usize) ->
 
 #[tauri::command]
 async fn load_chat_history(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    if selected_data_root_override()?.is_none() {
+        return Ok(serde_json::json!({"threads": [], "activeId": ""}));
+    }
     let history_io_guard = state.chat_history_save_lock.clone().lock_owned().await;
     let data_dir = app_data_dir(&app)?;
     let database_path = data_dir.join("chats").join("history.sqlite3");
@@ -1667,58 +2098,205 @@ fn remove_cache_contents(path: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn get_data_root(app: AppHandle) -> Result<String, String> {
-    Ok(app_data_dir(&app)?.to_string_lossy().to_string())
+async fn get_data_root(_app: AppHandle) -> Result<String, String> {
+    Ok(selected_data_root_override()?.map(|path| path.to_string_lossy().to_string()).unwrap_or_default())
 }
 
 #[tauri::command]
-async fn set_data_root(app: AppHandle, selected_path: String) -> Result<String, String> {
+async fn set_data_root(selected_path: String) -> Result<String, String> {
     let selected = PathBuf::from(selected_path.trim().trim_matches('"'));
     let target = data_root_for_selected_path(&selected)?;
-    let current = app_data_dir(&app)?;
-    if same_storage_path(&current, &target) {
-        std::fs::create_dir_all(&target).map_err(|e| format!("Не удалось создать {}: {e}", target.display()))?;
-        let probe = target.join(format!(".askozero-write-test-{}", Uuid::new_v4().simple()));
-        std::fs::write(&probe, b"ASKOZERO storage check")
-            .map_err(|e| format!("Нет прав записи в {}: {e}", target.display()))?;
-        std::fs::remove_file(&probe).map_err(|e| format!("Не удалось удалить тестовый файл {}: {e}", probe.display()))?;
-        // An explicit choice is persisted even when it matches the current
-        // executable drive, so moving the EXE later cannot silently move data.
-        write_data_root_override(&target)?;
+    let current = selected_data_root_override()?;
+    if current.as_deref().is_some_and(|path| same_storage_path(path, &target)) {
         return Ok(target.to_string_lossy().to_string());
     }
-    let app_clone = app.clone();
-    let target_clone = target.clone();
-    tokio::task::spawn_blocking(move || {
-        std::fs::create_dir_all(&target_clone).map_err(|e| format!(
-            "Не удалось создать {}. Выберите другой диск или проверьте права записи: {e}", target_clone.display()
-        ))?;
-        // Verify write access before copying anything or changing the active setting.
-        let probe = target_clone.join(format!(".askozero-write-test-{}", Uuid::new_v4().simple()));
-        std::fs::write(&probe, b"ASKOZERO storage check")
-            .map_err(|e| format!("Нет прав записи в {}: {e}", target_clone.display()))?;
-        std::fs::remove_file(&probe).map_err(|e| format!("Не удалось удалить тестовый файл {}: {e}", probe.display()))?;
 
-        let active = app_data_dir(&app_clone)?;
-        if !same_storage_path(&active, &target_clone) {
-            // If legacy AppData was not imported (for example, because the
-            // application's own drive was read-only), import it first. Once
-            // the marker exists, active already contains the merged copy and
-            // re-importing the stale source could create false conflicts.
-            let legacy_imported = active.join(".legacy_appdata_imported").is_file();
-            if !legacy_imported {
-                if let Ok(legacy) = app_clone.path().app_data_dir() {
-                    if !same_storage_path(&legacy, &target_clone) && legacy.is_dir() {
-                        copy_missing_tree(&legacy, &target_clone, 0)?;
-                    }
-                }
-            }
-            if active.is_dir() { copy_missing_tree(&active, &target_clone, 0)?; }
-        }
-        write_data_root_override(&target_clone)?;
+    let target_for_create = target.clone();
+    tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&target_for_create).map_err(|error| format!(
+            "Не удалось подготовить папку в выбранном расположении {}: {error}", target_for_create.display()
+        ))?;
+        let canonical = target_for_create.canonicalize().map_err(|error| format!("Не удалось проверить выбранную папку: {error}"))?;
+        let probe = canonical.join(format!(".askozero-pending-root-test-{}", Uuid::new_v4().simple()));
+        std::fs::write(&probe, b"ASKOZERO pending storage root")
+            .map_err(|error| format!("Нет прав записи в выбранную папку {}: {error}", canonical.display()))?;
+        std::fs::remove_file(&probe).map_err(|error| format!("Не удалось удалить временную проверку {}: {error}", probe.display()))?;
+        // Do not copy the WebView2 profile while the current process still has
+        // it open. The next bootstrap process runs only after this one exits.
+        write_pending_data_root(&canonical)?;
+        eprintln!("[Storage Root][PENDING_USER_SELECTION] {}", canonical.display());
         Ok::<(), String>(())
     }).await.map_err(|_| command_error(AppErrorCode::WriteFailed))??;
     Ok(target.to_string_lossy().to_string())
+}
+
+fn prepare_user_selected_storage_root(target: &Path, previous_root: Option<&Path>) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if !target.is_absolute() {
+            return Err("Путь выбранного хранилища должен быть абсолютным локальным путём Windows. Автоматический путь не используется.".into());
+        }
+        let _ = windows_volume_root(target)?;
+        let executable = std::env::current_exe()
+            .map_err(|error| format!("Не удалось определить папку установленного ASKOZERO: {error}"))?;
+        let install_dir = executable.parent()
+            .ok_or_else(|| "Не удалось определить папку установленного ASKOZERO.".to_string())?;
+        ensure_data_root_is_separate_from_installation(target, install_dir)?;
+    }
+    std::fs::create_dir_all(target).map_err(|e| format!(
+        "Не удалось создать папку внутри выбранного пользователем расположения {}. Выберите другое место или проверьте права записи: {e}", target.display()
+    ))?;
+    let target = target.canonicalize().map_err(|e| format!("Не удалось проверить выбранную папку данных: {e}"))?;
+    let probe = target.join(format!(".askozero-write-test-{}", Uuid::new_v4().simple()));
+    std::fs::write(&probe, b"ASKOZERO explicit storage check")
+        .map_err(|e| format!("Нет прав записи в выбранную папку {}: {e}", target.display()))?;
+    std::fs::remove_file(&probe).map_err(|e| format!("Не удалось удалить тестовый файл {}: {e}", probe.display()))?;
+
+    migrate_legacy_sources_into(&target, previous_root)?;
+    // Persist the user's choice only after the target is writable and all
+    // legacy sources have been copied or conflict-archived without deletion.
+    write_data_root_override(&target)?;
+    if let Err(error) = clear_pending_data_root() {
+        // The committed DataRoot + consent marker are authoritative. A stale
+        // pending value is harmless and can be cleared on the next launch.
+        eprintln!("[Storage Root][PENDING_VALUE_CLEANUP_WARNING] {error}");
+    }
+    eprintln!("[Storage Root][USER_SELECTED] {}", target.display());
+    Ok(())
+}
+
+fn show_storage_bootstrap_error_and_retry(app: AppHandle, message: String, previous_root: Option<PathBuf>) {
+    use tauri_plugin_dialog::DialogExt;
+    let retry_app = app.clone();
+    app.dialog().message(message)
+        .title("ASKOZERO — требуется выбрать хранилище")
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .show(move |_| request_user_storage_root(retry_app, previous_root));
+}
+
+fn request_pending_storage_migration(app: AppHandle, target: PathBuf, previous_root: Option<PathBuf>) {
+    let worker_app = app.clone();
+    // Keep the caller's original value for the thread-spawn failure path. The
+    // background worker owns a separate clone for migration and retry UI.
+    let previous_root_for_worker = previous_root.clone();
+    let spawn_result = std::thread::Builder::new()
+        .name("asko-pending-storage-migration".into())
+        .spawn(move || {
+            let result = prepare_user_selected_storage_root(&target, previous_root_for_worker.as_deref());
+            if let Err(error) = result {
+                let app = worker_app.clone();
+                let previous_root_for_retry = previous_root_for_worker.clone();
+                let _ = worker_app.run_on_main_thread(move || show_storage_bootstrap_error_and_retry(app, error, previous_root_for_retry));
+                return;
+            }
+            let executable = match std::env::current_exe() {
+                Ok(path) => path,
+                Err(error) => {
+                    let app = worker_app.clone();
+                    let message = format!("Данные перенесены в {}, но не удалось перезапустить ASKOZERO: {error}. Запустите приложение ещё раз вручную.", target.display());
+                    let _ = worker_app.run_on_main_thread(move || {
+                        let exit_app = app.clone();
+                        app.dialog().message(message).title("ASKOZERO").show(move |_| exit_app.exit(0));
+                    });
+                    return;
+                }
+            };
+            match std::process::Command::new(&executable).current_dir(executable.parent().unwrap_or_else(|| Path::new("."))).spawn() {
+                Ok(_) => worker_app.exit(0),
+                Err(error) => {
+                    let app = worker_app.clone();
+                    let message = format!("Данные перенесены в {}, но автоматический перезапуск не удался: {error}. Запустите ASKOZERO вручную.", target.display());
+                    let _ = worker_app.run_on_main_thread(move || {
+                        let exit_app = app.clone();
+                        app.dialog().message(message).title("ASKOZERO").show(move |_| exit_app.exit(0));
+                    });
+                }
+            }
+        });
+    if let Err(error) = spawn_result {
+        show_storage_bootstrap_error_and_retry(app, format!("Не удалось запустить перенос выбранного расположения: {error}"), previous_root);
+    }
+}
+
+fn request_user_storage_root(app: AppHandle, previous_root: Option<PathBuf>) {
+    use tauri_plugin_dialog::DialogExt;
+    let callback_app = app.clone();
+    app.dialog().file()
+        .set_title("Выберите папку для данных ASKOZERO")
+        .pick_folder(move |selected| {
+            let Some(selected) = selected else {
+                eprintln!("[Storage Root][BOOTSTRAP_CANCELLED] No location was selected; no data directory was created.");
+                callback_app.exit(0);
+                return;
+            };
+            let selected_path = match selected.into_path() {
+                Ok(path) => path,
+                Err(error) => {
+                    show_storage_bootstrap_error_and_retry(callback_app, format!("Не удалось получить выбранный путь: {error}"), previous_root);
+                    return;
+                }
+            };
+            let worker_app = callback_app.clone();
+            let previous_root_for_worker = previous_root.clone();
+            let spawn_result = std::thread::Builder::new()
+                .name("asko-storage-bootstrap".into())
+                .spawn(move || {
+                    let target = match data_root_for_selected_path(&selected_path) {
+                        Ok(path) => path,
+                        Err(error) => {
+                            let app = worker_app.clone();
+                            let _ = worker_app.run_on_main_thread(move || show_storage_bootstrap_error_and_retry(app, error, previous_root_for_worker.clone()));
+                            return;
+                        }
+                    };
+                    if let Err(error) = prepare_user_selected_storage_root(&target, previous_root_for_worker.as_deref()) {
+                        let app = worker_app.clone();
+                        let _ = worker_app.run_on_main_thread(move || show_storage_bootstrap_error_and_retry(app, error, Some(target)));
+                        return;
+                    }
+                    let executable = match std::env::current_exe() {
+                        Ok(path) => path,
+                        Err(error) => {
+                            let app = worker_app.clone();
+                            let message = format!("Папка данных сохранена, но не удалось перезапустить ASKOZERO: {error}. Закройте это окно и запустите приложение снова.");
+                            let _ = worker_app.run_on_main_thread(move || {
+                                let exit_app = app.clone();
+                                app.dialog().message(message).title("ASKOZERO").show(move |_| exit_app.exit(0));
+                            });
+                            return;
+                        }
+                    };
+                    match std::process::Command::new(&executable).current_dir(executable.parent().unwrap_or_else(|| Path::new("."))).spawn() {
+                        Ok(_) => worker_app.exit(0),
+                        Err(error) => {
+                            let app = worker_app.clone();
+                            let message = format!("Папка данных сохранена: {}. Не удалось автоматически перезапустить ASKOZERO: {error}. Запустите приложение ещё раз вручную.", target.display());
+                            let _ = worker_app.run_on_main_thread(move || {
+                                let exit_app = app.clone();
+                                app.dialog().message(message).title("ASKOZERO").show(move |_| exit_app.exit(0));
+                            });
+                        }
+                    }
+                });
+            if let Err(error) = spawn_result {
+                show_storage_bootstrap_error_and_retry(callback_app, format!("Не удалось запустить безопасную миграцию в фоне: {error}"), previous_root);
+            }
+        });
+}
+
+#[tauri::command]
+async fn restart_application(app: AppHandle) -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|error| format!("Не удалось определить EXE для перезапуска: {error}"))?;
+    let working_dir = executable.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(450));
+        if let Err(error) = std::process::Command::new(&executable).current_dir(working_dir).spawn() {
+            eprintln!("[Storage Root][RESTART_FAILED] {error}");
+            return;
+        }
+        app.exit(0);
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -2509,21 +3087,41 @@ async fn execute_lora_adapter_operation(
     output_parent: String,
 ) -> Result<Value, String> {
     let config = state.config.read().await.clone();
-    let configured_python = config.training.training_python.trim();
-    let fallback_python = config.python_executable.trim();
+    let configured_python_value = config.training.training_python.trim();
+    let configured_python = if configured_python_value.to_ascii_lowercase().replace('\\', "/").split('/').any(|part| part == "training_env") {
+        ""
+    } else {
+        configured_python_value
+    };
+    let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new(".")).to_path_buf();
+    let (resource_root, bundled_python) = if cfg!(debug_assertions) {
+        (
+            project_root.join("python"),
+            project_root.join("python").join("runtime_bundle").join("training_runtime").join("python").join("python.exe"),
+        )
+    } else {
+        let resource_root = app.path().resource_dir()
+            .map_err(|error| command_error_with_detail(AppErrorCode::NotFound, &format!("Не удалось найти каталог ресурсов: {error}")))?;
+        let bundled_python = resource_root.join("training-runtime").join("python").join("python.exe");
+        (resource_root, bundled_python)
+    };
+    let workspace = tasks::resolve_workspace(app, &config.workspace_dir)?;
+    let managed_site_packages = workspace.join("Training").join("Runtime").join("site-packages");
     let python = if !configured_python.is_empty() {
         configured_python.to_string()
-    } else if !fallback_python.is_empty() {
-        fallback_python.to_string()
     } else {
-        return Err(command_error_with_detail(AppErrorCode::NotFound, "Не настроен Python для обучения. Укажите интерпретатор в настройках обучения."));
+        if !bundled_python.is_file() {
+            return Err(command_error_with_detail(AppErrorCode::NotFound, "AZI-TRAIN-1001 — В комплекте ASKOZERO отсутствует встроенный Python Runtime. Восстановите установку приложения."));
+        }
+        if !managed_site_packages.is_dir() {
+            return Err(command_error_with_detail(AppErrorCode::NotFound, "AZI-TRAIN-1001 — Среда обучения ещё не подготовлена. Откройте Training и выполните проверку совместимости."));
+        }
+        bundled_python.to_string_lossy().to_string()
     };
     let script = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new(".")).join("python").join("lora_adapter_tools.py")
     } else {
-        app.path().resource_dir()
-            .map_err(|error| command_error_with_detail(AppErrorCode::NotFound, &format!("Не удалось найти каталог ресурсов: {error}")))?
-            .join("python").join("lora_adapter_tools.py")
+        resource_root.join("lora_adapter_tools.py")
     };
     if !script.is_file() {
         return Err(command_error_with_detail(AppErrorCode::NotFound, &format!("Не найден инструмент экспорта LoRA: {}", script.display())));
@@ -2536,8 +3134,13 @@ async fn execute_lora_adapter_operation(
         command.arg("--base-model").arg(base_model);
     }
     command.env("HF_HUB_OFFLINE", "1")
-        .env("TRANSFORMERS_OFFLINE", "1")
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        .env("TRANSFORMERS_OFFLINE", "1");
+    if configured_python.is_empty() {
+        command.env("PYTHONPATH", &managed_site_packages)
+            .env("HF_HOME", workspace.join("Training").join("ModelCache"))
+            .env("HF_HUB_CACHE", workspace.join("Training").join("ModelCache").join("hub"));
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -3295,8 +3898,9 @@ async fn get_hardware_inventory() -> Result<HardwareInventory, String> {
 async fn get_hardware_inventory_inner() -> Result<HardwareInventory, String> {
     #[cfg(windows)]
     {
-        // Use Windows CIM rather than a vendor-specific GPU utility. This discovers
-        // AMD, NVIDIA and Intel adapters without choosing a compute backend.
+        // Use Windows CIM for CPU/OS/disk metadata and native DXGI for adapter
+        // identities and 64-bit dedicated VRAM. No vendor utility, PowerShell
+        // Add-Type, CodeDom compiler, TEMP/TMP path, or compute-backend choice is involved.
         let script = r#"
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -3316,225 +3920,30 @@ $computer = $null
 try { $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop }
 catch { $warnings.Add(('System memory CIM inventory unavailable: ' + $_.Exception.Message)); $warningCodes.Add('memory_inventory_unavailable') }
 
-# DXGI exposes dedicated adapter memory as SIZE_T (64-bit on 64-bit Windows).
-# Win32_VideoController.AdapterRAM is a 32-bit WMI field and must never be treated
-# as authoritative for cards with 4 GiB or more. Enumerate with flattened COM
-# declarations so inherited-interface marshalling cannot shift the vtable slots.
-# Try DXGI 1.1 first, then the desktop-compatible DXGI 1.0 EnumAdapters API.
+# DXGI enumeration is performed natively in Rust before PowerShell starts.
+# This avoids Add-Type/CodeDom compilation and therefore has no dependency on
+# TEMP/TMP, a C# compiler, or PowerShell's temporary-file implementation.
 $dxgiAdapters = @()
-$dxgiFailure = $null
+$dxgiFailure = [Environment]::GetEnvironmentVariable('ASKOZERO_DXGI_FAILURE', 'Process')
 try {
-  $dxgiSource = @'
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Runtime.InteropServices;
-
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-public struct DXGI_ADAPTER_DESC {
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
-    public uint VendorId; public uint DeviceId; public uint SubSysId; public uint Revision;
-    public UIntPtr DedicatedVideoMemory; public UIntPtr DedicatedSystemMemory; public UIntPtr SharedSystemMemory;
-    public long AdapterLuid;
-}
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-public struct DXGI_ADAPTER_DESC1 {
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
-    public uint VendorId; public uint DeviceId; public uint SubSysId; public uint Revision;
-    public UIntPtr DedicatedVideoMemory; public UIntPtr DedicatedSystemMemory; public UIntPtr SharedSystemMemory;
-    public long AdapterLuid; public uint Flags;
-}
-
-// IDXGIAdapter, declared flat (IUnknown + IDXGIObject + IDXGIAdapter).
-[ComImport, Guid("2411E7E1-12AC-4CCF-BD14-9798E8534DC0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-public interface IDXGIAdapterFlat {
-    [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-    [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
-    [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-    [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
-    [PreserveSig] int EnumOutputs(uint Output, out IntPtr ppOutput);
-    [PreserveSig] int GetDesc(out DXGI_ADAPTER_DESC pDesc);
-    [PreserveSig] int CheckInterfaceSupport(ref Guid InterfaceName, out long pUMDVersion);
-}
-
-// IDXGIAdapter1, declared flat to make every inherited vtable slot explicit.
-[ComImport, Guid("29038F61-3839-4626-91FD-086879011A05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-public interface IDXGIAdapter1Flat {
-    [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-    [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
-    [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-    [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
-    [PreserveSig] int EnumOutputs(uint Output, out IntPtr ppOutput);
-    [PreserveSig] int GetDesc(out DXGI_ADAPTER_DESC pDesc);
-    [PreserveSig] int CheckInterfaceSupport(ref Guid InterfaceName, out long pUMDVersion);
-    [PreserveSig] int GetDesc1(out DXGI_ADAPTER_DESC1 pDesc);
-}
-
-// IDXGIFactory, declared flat (IUnknown + IDXGIObject + IDXGIFactory).
-[ComImport, Guid("1BC6EA02-EF36-464F-BF0C-21CA39E5168A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-public interface IDXGIFactoryFlat {
-    [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-    [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
-    [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-    [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
-    [PreserveSig] int EnumAdapters(uint Adapter, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapterFlat ppAdapter);
-    [PreserveSig] int MakeWindowAssociation(IntPtr hWnd, uint Flags);
-    [PreserveSig] int GetWindowAssociation(out IntPtr hWnd);
-    [PreserveSig] int CreateSwapChain(IntPtr pDevice, IntPtr pDesc, out IntPtr ppSwapChain);
-    [PreserveSig] int CreateSoftwareAdapter(IntPtr Module, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapterFlat ppAdapter);
-}
-
-// IDXGIFactory1, declared flat with the inherited IDXGIObject/IDXGIFactory
-// slots in their ABI order. HRESULTs are preserved for precise diagnostics.
-[ComImport, Guid("770AAE78-F26F-4DBA-A829-253C83D1B387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-public interface IDXGIFactory1Flat {
-    [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-    [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
-    [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-    [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
-    [PreserveSig] int EnumAdapters(uint Adapter, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapterFlat ppAdapter);
-    [PreserveSig] int MakeWindowAssociation(IntPtr hWnd, uint Flags);
-    [PreserveSig] int GetWindowAssociation(out IntPtr hWnd);
-    [PreserveSig] int CreateSwapChain(IntPtr pDevice, IntPtr pDesc, out IntPtr ppSwapChain);
-    [PreserveSig] int CreateSoftwareAdapter(IntPtr Module, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapterFlat ppAdapter);
-    [PreserveSig] int EnumAdapters1(uint Adapter, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapter1Flat ppAdapter);
-    [PreserveSig] int IsCurrent();
-}
-
-public sealed class DXGIAdapterMemory {
-    public string Name { get; set; }
-    public ulong DedicatedVideoMemoryMb { get; set; }
-    public uint VendorId { get; set; }
-    public uint DeviceId { get; set; }
-    public string EnumerationApi { get; set; }
-}
-
-public static class DXGIInventory {
-    private const int DXGI_ERROR_NOT_FOUND = unchecked((int)0x887A0002);
-    [DllImport("dxgi.dll", EntryPoint = "CreateDXGIFactory1", ExactSpelling = true)]
-    private static extern int CreateDXGIFactory1(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IDXGIFactory1Flat ppFactory);
-    [DllImport("dxgi.dll", EntryPoint = "CreateDXGIFactory", ExactSpelling = true)]
-    private static extern int CreateDXGIFactory(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IDXGIFactoryFlat ppFactory);
-
-    private static string HexHr(int hr) { return "0x" + unchecked((uint)hr).ToString("X8", CultureInfo.InvariantCulture); }
-    private static string HrDescription(int hr) {
-        Exception error = Marshal.GetExceptionForHR(hr);
-        return HexHr(hr) + (error == null ? String.Empty : " (" + error.Message + ")");
-    }
-
-    private static DXGIAdapterMemory[] EnumerateFactory1(List<string> attempts) {
-        var rows = new List<DXGIAdapterMemory>();
-        IDXGIFactory1Flat factory = null;
-        try {
-            Guid iid = new Guid("770AAE78-F26F-4DBA-A829-253C83D1B387");
-            int createHr = CreateDXGIFactory1(ref iid, out factory);
-            if (createHr < 0 || factory == null) {
-                attempts.Add("CreateDXGIFactory1 failed: " + HrDescription(createHr));
-                return rows.ToArray();
-            }
-            for (uint index = 0; index < 32; index++) {
-                IDXGIAdapter1Flat adapter = null;
-                int hr = factory.EnumAdapters1(index, out adapter);
-                if (hr == DXGI_ERROR_NOT_FOUND) {
-                    if (index == 0) attempts.Add("IDXGIFactory1::EnumAdapters1(0) returned DXGI_ERROR_NOT_FOUND (" + HrDescription(hr) + ")");
-                    break;
-                }
-                if (hr < 0) {
-                    attempts.Add("IDXGIFactory1::EnumAdapters1(" + index.ToString(CultureInfo.InvariantCulture) + ") failed: " + HrDescription(hr));
-                    break;
-                }
-                if (adapter == null) {
-                    attempts.Add("IDXGIFactory1::EnumAdapters1(" + index.ToString(CultureInfo.InvariantCulture) + ") returned S_OK with a null adapter pointer");
-                    break;
-                }
-                try {
-                    DXGI_ADAPTER_DESC1 desc;
-                    int descHr = adapter.GetDesc1(out desc);
-                    if (descHr < 0) {
-                        attempts.Add("IDXGIAdapter1::GetDesc1(" + index.ToString(CultureInfo.InvariantCulture) + ") failed: " + HrDescription(descHr));
-                        break;
-                    }
-                    ulong bytes = desc.DedicatedVideoMemory.ToUInt64();
-                    rows.Add(new DXGIAdapterMemory {
-                        Name = (desc.Description ?? String.Empty).Trim(),
-                        DedicatedVideoMemoryMb = bytes / 1048576UL,
-                        VendorId = desc.VendorId,
-                        DeviceId = desc.DeviceId,
-                        EnumerationApi = "DXGI 1.1 EnumAdapters1/GetDesc1"
-                    });
-                } finally { if (Marshal.IsComObject(adapter)) Marshal.ReleaseComObject(adapter); }
-            }
-        } finally { if (factory != null && Marshal.IsComObject(factory)) Marshal.ReleaseComObject(factory); }
-        return rows.ToArray();
-    }
-
-    private static DXGIAdapterMemory[] EnumerateFactory0(List<string> attempts) {
-        var rows = new List<DXGIAdapterMemory>();
-        IDXGIFactoryFlat factory = null;
-        try {
-            Guid iid = new Guid("1BC6EA02-EF36-464F-BF0C-21CA39E5168A");
-            int createHr = CreateDXGIFactory(ref iid, out factory);
-            if (createHr < 0 || factory == null) {
-                attempts.Add("CreateDXGIFactory failed: " + HrDescription(createHr));
-                return rows.ToArray();
-            }
-            for (uint index = 0; index < 32; index++) {
-                IDXGIAdapterFlat adapter = null;
-                int hr = factory.EnumAdapters(index, out adapter);
-                if (hr == DXGI_ERROR_NOT_FOUND) {
-                    if (index == 0) attempts.Add("IDXGIFactory::EnumAdapters(0) returned DXGI_ERROR_NOT_FOUND (" + HrDescription(hr) + ")");
-                    break;
-                }
-                if (hr < 0) {
-                    attempts.Add("IDXGIFactory::EnumAdapters(" + index.ToString(CultureInfo.InvariantCulture) + ") failed: " + HrDescription(hr));
-                    break;
-                }
-                if (adapter == null) {
-                    attempts.Add("IDXGIFactory::EnumAdapters(" + index.ToString(CultureInfo.InvariantCulture) + ") returned S_OK with a null adapter pointer");
-                    break;
-                }
-                try {
-                    DXGI_ADAPTER_DESC desc;
-                    int descHr = adapter.GetDesc(out desc);
-                    if (descHr < 0) {
-                        attempts.Add("IDXGIAdapter::GetDesc(" + index.ToString(CultureInfo.InvariantCulture) + ") failed: " + HrDescription(descHr));
-                        break;
-                    }
-                    ulong bytes = desc.DedicatedVideoMemory.ToUInt64();
-                    rows.Add(new DXGIAdapterMemory {
-                        Name = (desc.Description ?? String.Empty).Trim(),
-                        DedicatedVideoMemoryMb = bytes / 1048576UL,
-                        VendorId = desc.VendorId,
-                        DeviceId = desc.DeviceId,
-                        EnumerationApi = "DXGI 1.0 EnumAdapters/GetDesc fallback"
-                    });
-                } finally { if (Marshal.IsComObject(adapter)) Marshal.ReleaseComObject(adapter); }
-            }
-        } finally { if (factory != null && Marshal.IsComObject(factory)) Marshal.ReleaseComObject(factory); }
-        return rows.ToArray();
-    }
-
-    public static DXGIAdapterMemory[] GetAdapters() {
-        var attempts = new List<string>();
-        DXGIAdapterMemory[] rows = EnumerateFactory1(attempts);
-        if (rows.Length > 0) return rows;
-        rows = EnumerateFactory0(attempts);
-        if (rows.Length > 0) return rows;
-        throw new InvalidOperationException("No DXGI adapters were returned by either enumeration API. Attempts: " + String.Join(" | ", attempts.ToArray()));
-    }
-}
-'@
-  Add-Type -TypeDefinition $dxgiSource -Language CSharp -ErrorAction Stop
-  $dxgiAdapters = @([DXGIInventory]::GetAdapters())
+  $dxgiJson = [Environment]::GetEnvironmentVariable('ASKOZERO_DXGI_ADAPTERS', 'Process')
+  if (-not [string]::IsNullOrWhiteSpace($dxgiJson)) {
+    $parsedDxgi = ConvertFrom-Json -InputObject $dxgiJson -ErrorAction Stop
+    $dxgiAdapters = @($parsedDxgi)
+  }
 } catch {
-  $dxgiFailure = $_.Exception.ToString()
-  $warnings.Add(('DXGI adapter memory inventory unavailable: ' + $_.Exception.Message))
-  $warningCodes.Add("dxgi_vram_unavailable")
+  $dxgiFailure = 'Native DXGI result could not be decoded: ' + $_.Exception.Message
+}
+if ($dxgiFailure) {
+  $warnings.Add(('DXGI adapter memory inventory unavailable: ' + $dxgiFailure))
+  $warningCodes.Add('dxgi_vram_unavailable')
 }
 
 $dxgiCandidateSummary = @($dxgiAdapters | ForEach-Object {
   ('{0} [API={1}, Vendor=0x{2:X4}, Device=0x{3:X4}, Dedicated={4} MB]' -f [string]$_.Name, [string]$_.EnumerationApi, [uint32]$_.VendorId, [uint32]$_.DeviceId, [uint64]$_.DedicatedVideoMemoryMb)
 }) -join '; '
+# Win32_VideoController.AdapterRAM is a 32-bit WMI field; keep it diagnostic only.
+# Confirmed VRAM comes only from native DXGI DedicatedVideoMemory after a unique PCI match.
 $gpu = @()
 try {
   $wmiAdapters = @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop)
@@ -3575,9 +3984,9 @@ try {
     if ($matches.Count -eq 1) {
       $dxgiDiagnostic = ('Matched by {0}: {1}; API={2}; DedicatedVideoMemory={3} MB; Vendor=0x{4:X4}; Device=0x{5:X4}' -f $matchMode, [string]$matches[0].Name, [string]$matches[0].EnumerationApi, [uint64]$matches[0].DedicatedVideoMemoryMb, [uint32]$matches[0].VendorId, [uint32]$matches[0].DeviceId)
     } elseif ($dxgiFailure) {
-      $dxgiDiagnostic = ('DXGI enumeration failed. PowerShell process bitness: {0}-bit. Error: {1}' -f ([IntPtr]::Size * 8), $dxgiFailure)
+      $dxgiDiagnostic = ('Native DXGI enumeration failed. Error: {0}' -f $dxgiFailure)
     } elseif ($dxgiAdapters.Count -eq 0) {
-      $dxgiDiagnostic = ('DXGI 1.1 and DXGI 1.0 enumeration returned no adapters. PowerShell process bitness: {0}-bit.' -f ([IntPtr]::Size * 8))
+      $dxgiDiagnostic = 'Native DXGI 1.1 and DXGI 1.0 enumeration returned no adapters.'
     } else {
       $dxgiDiagnostic = ('No unique DXGI match for WMI adapter "{0}". DXGI candidates: {1}' -f [string]$adapter.Name, $dxgiCandidateSummary)
     }
@@ -3657,13 +4066,31 @@ $result = [pscustomobject]@{
 }
 $result | ConvertTo-Json -Compress -Depth 6
 "#;
+        let (dxgi_adapters, dxgi_failure) = match tokio::time::timeout(
+            Duration::from_secs(5),
+            tokio::task::spawn_blocking(native_dxgi::enumerate),
+        ).await {
+            Ok(Ok(Ok(adapters))) => (adapters, None),
+            Ok(Ok(Err(error))) => (Vec::new(), Some(error)),
+            Ok(Err(error)) => (Vec::new(), Some(format!("Native DXGI worker failed: {error}"))),
+            Err(_) => (Vec::new(), Some("Native DXGI enumeration exceeded the 5-second safety timeout".to_string())),
+        };
+        let dxgi_adapters_json = serde_json::to_string(&dxgi_adapters)
+            .unwrap_or_else(|_| "[]".to_string());
+
         let mut inventory_command = Command::new("powershell.exe");
         inventory_command
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            .kill_on_drop(true)
+            .env("ASKOZERO_DXGI_ADAPTERS", dxgi_adapters_json);
+        if let Some(error) = dxgi_failure.as_deref() {
+            inventory_command.env("ASKOZERO_DXGI_FAILURE", error);
+        } else {
+            inventory_command.env_remove("ASKOZERO_DXGI_FAILURE");
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -3749,7 +4176,7 @@ $result | ConvertTo-Json -Compress -Depth 6
             gpus,
             disks,
             detected_tools: value.get("detectedTools").and_then(Value::as_array).map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default(),
-            source: "Windows CIM / Win32_* inventory".into(),
+            source: "Native DXGI + Windows CIM / Win32_* inventory".into(),
             warnings,
             warning_codes,
         })
@@ -4450,12 +4877,11 @@ fn install_crash_diagnostics() {
     std::panic::set_hook(Box::new(move |panic_info| {
         // Crash logs follow the same selected data root as the rest of the app.
         // Never create a parallel ASKOZERO folder under LocalAppData/AppData.
+        // A crash before the user chooses a storage location must not create
+        // logs or an ASKOZERO_DATA folder on any inferred drive.
         let data_root = match selected_data_root_override() {
             Ok(Some(path)) => Some(path),
-            Ok(None) => executable_volume_root().ok().map(|root| root.join("ASKOZERO_DATA")),
-            // A malformed saved drive preference must not redirect diagnostics
-            // to a different drive or silently fall back to AppData.
-            Err(_) => None,
+            Ok(None) | Err(_) => None,
         };
         let Some(data_root) = data_root else {
             previous_hook(panic_info);
@@ -4514,6 +4940,18 @@ fn install_stack_safe_tokio_runtime() {
     tauri::async_runtime::set(handle);
 }
 
+fn selected_tauri_directory_override(root: &Path) -> tauri::utils::config::AppDirectoriesOverride {
+    tauri::utils::config::AppDirectoriesOverride::Directories(
+        tauri::utils::config::AppDirectoryOverrides {
+            config: Some(root.join("config")),
+            data: Some(root.to_path_buf()),
+            local_data: Some(root.join("webview2")),
+            cache: Some(root.join("cache")),
+            log: Some(root.join("logs")),
+        }
+    )
+}
+
 fn build_tauri_context_on_large_stack() -> tauri::Context<tauri::Wry> {
     std::thread::Builder::new()
         .name("asko-tauri-context".to_string())
@@ -4531,14 +4969,57 @@ pub fn run() {
     if let Err(error) = windows_shell::initialize_taskbar_identity() {
         eprintln!("[ASKOZERO][TASKBAR_IDENTITY] {error}");
     }
+
+    let legacy_root_candidate = read_data_root_override();
+    let pending_root_candidate = read_pending_data_root();
+    let startup_root = if pending_root_candidate.is_some() { None } else { match selected_data_root_override() {
+        Ok(Some(path)) => match prepare_selected_runtime_directories(&path) {
+            Ok(()) => Some(path),
+            Err(error) => {
+                eprintln!("[Storage Root][UNAVAILABLE] {error}");
+                None
+            }
+        },
+        Ok(None) => None,
+        Err(error) => {
+            eprintln!("[Storage Root][INVALID_SELECTION] {error}");
+            None
+        }
+    }};
+    let mut context = build_tauri_context_on_large_stack();
+
+    if let Some(root) = startup_root.as_ref() {
+        // Tauri 2.12+ supports a runtime root override. This redirects app data,
+        // config, cache, logs, plugins AND the default Windows WebView2 profile.
+        context.config_mut().app.app_directories_override = Some(selected_tauri_directory_override(root));
+        for window in context.config_mut().app.windows.iter_mut() {
+            if window.label == "main" { window.create = true; }
+        }
+        eprintln!("[Storage Root][STARTUP_SELECTED] {}", root.display());
+    } else {
+        // Do not create WebView2 (and therefore do not create its default
+        // LocalAppData profile) until the user explicitly chooses storage.
+        for window in context.config_mut().app.windows.iter_mut() {
+            window.create = false;
+        }
+        eprintln!("[Storage Root][USER_SELECTION_REQUIRED] No user-confirmed writable data root; no WebView window will be created.");
+    }
+
     install_crash_diagnostics();
     install_stack_safe_tokio_runtime();
-    let context = build_tauri_context_on_large_stack();
     tauri::Builder::default()
-        .setup(|app| {
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(move |app| {
+            if let Some(pending_root) = pending_root_candidate.clone() {
+                request_pending_storage_migration(app.handle().clone(), pending_root, legacy_root_candidate.clone());
+                return Ok(());
+            }
+            if startup_root.is_none() {
+                request_user_storage_root(app.handle().clone(), legacy_root_candidate.clone());
+                return Ok(());
+            }
             // Apply the branded icon directly to the primary native window.
-            // The executable icon alone does not guarantee that WebView2's
-            // HWND presents the same icon to the Windows taskbar and Alt+Tab.
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(icon) = app.default_window_icon().cloned() {
                     if let Err(error) = window.set_icon(icon) {
@@ -4547,16 +5028,12 @@ pub fn run() {
                 } else {
                     eprintln!("[ASKOZERO][WINDOW_ICON] Tauri context has no decoded default window icon.");
                 }
-                // The main window is configured visible=false. Assign both
-                // native slots before Explorer can create its taskbar button.
                 if let Err(error) = windows_shell::apply_taskbar_window_icons(&window) {
                     eprintln!("[ASKOZERO][WINDOW_ICON] Native main-window pre-show icon verification failed: {error}");
                 }
                 if let Err(error) = window.show() {
                     eprintln!("[ASKOZERO][WINDOW_ICON] Main window could not be shown after icon initialization: {error}");
                 } else if let Err(error) = windows_shell::apply_taskbar_window_icons(&window) {
-                    // Tauri/WebView2 can touch the HWND while showing it. Reapply
-                    // once after the shell-visible taskbar button is created.
                     eprintln!("[ASKOZERO][WINDOW_ICON] Native main-window post-show icon verification failed: {error}");
                 }
                 let icon_window = window.clone();
@@ -4568,15 +5045,13 @@ pub fn run() {
                     }
                 });
             } else {
-                eprintln!("[ASKOZERO][WINDOW_ICON] Main window was not available during icon initialization.");
+                return Err("Главное окно ASKOZERO не было создано после подтверждения выбранного хранилища.".into());
             }
             Ok(())
         })
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            get_app_state, detach_live_workspace, close_live_workspace_window, reattach_live_workspace, qa_get_status, record_frontend_error, clear_process_journal, load_chat_history, save_chat_history, allow_media_file, save_app_config, get_data_root, set_data_root, get_storage_info, prepare_workspace_folders, clear_workspace_cache, detect_local_servers, check_video_server, discover_models, start_profile_and_discover_models, discover_all_models, search_model_catalog, scan_local_models, verify_model_generation, scan_ai_assets, inspect_ai_paths, list_scan_roots,
+            get_app_state, detach_live_workspace, close_live_workspace_window, reattach_live_workspace, restart_application, qa_get_status, record_frontend_error, clear_process_journal, load_chat_history, save_chat_history, allow_media_file, save_app_config, get_data_root, set_data_root, get_storage_info, prepare_workspace_folders, clear_workspace_cache, detect_local_servers, check_video_server, discover_models, start_profile_and_discover_models, discover_all_models, search_model_catalog, scan_local_models, verify_model_generation, scan_ai_assets, inspect_ai_paths, list_scan_roots,
             chat_stream, summarize_chat, stop_chat, deep_synthesis, start_training, start_image_generation, start_video_generation, start_audio_generation, stop_task, restart_managed_llama_profile, get_managed_llama_server_status, start_managed_llama_profile, stop_managed_llama_profile, check_speech_recognition_setup, transcribe_audio, synthesize_speech,
             inspect_training_pipeline, pick_training_path, discover_training_resources, create_training_demo_dataset, get_hardware_inventory, start_system_monitor, stop_system_monitor, assess_local_model, export_lora_adapter, merge_lora_adapter, save_training_sample, migrate_v04_data, read_image_preview, delete_generated_files, copy_generated_files, copy_to_dataset, open_in_file_manager, open_generated_media_folder, open_voice_models_folder
         ])
@@ -4958,3 +5433,26 @@ mod persistence_lock_cancellation_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod installer_data_path_boundary_tests {
+    use super::ensure_data_root_is_separate_from_installation;
+    use std::path::Path;
+
+    #[test]
+    fn refuses_data_root_inside_or_equal_to_application_installation() {
+        let install = Path::new("/opt/asko/ASKOZERO");
+        assert!(ensure_data_root_is_separate_from_installation(
+            Path::new("/opt/asko/ASKOZERO/ASKOZERO_DATA"), install
+        ).is_err());
+        assert!(ensure_data_root_is_separate_from_installation(install, install).is_err());
+    }
+
+    #[test]
+    fn allows_sibling_data_folder_with_shared_name_prefix() {
+        let install = Path::new("/opt/ASKOZERO");
+        let user_data = Path::new("/opt/ASKOZERO_DATA");
+        assert!(ensure_data_root_is_separate_from_installation(user_data, install).is_ok());
+    }
+}

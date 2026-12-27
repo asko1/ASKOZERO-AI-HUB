@@ -4,6 +4,9 @@ param([switch]$Force)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 $Root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'resolve_rust_toolchain.ps1')
+$rustToolchain = Initialize-RustToolchain -ProjectRoot $Root
+
 Set-Location -LiteralPath $Root
 
 function Invoke-LockCommand([string]$Program, [string[]]$Arguments, [string]$FailureMessage) {
@@ -43,11 +46,10 @@ function Test-PythonVersion([string]$Program, [string[]]$Prefix) {
 }
 
 function Select-LockPython {
-    # Prefer the same project-local interpreter family used by this installation.
-    # ASKOZERO's training_env is intentionally a sibling of the source project.
-    $trainingEnv = Join-Path (Split-Path -Parent $Root) 'training_env\Scripts\python.exe'
+    # Lock generation uses the project-local .venv or a normal installed Python.
+    # It never requires the sibling training_env used by older development builds.
     $localVenv = Join-Path $Root '.venv\Scripts\python.exe'
-    $pathCandidates = @($trainingEnv, $localVenv)
+    $pathCandidates = @($localVenv)
     foreach ($candidatePath in $pathCandidates) {
         if ((Test-Path -LiteralPath $candidatePath -PathType Leaf) -and (Test-PythonVersion $candidatePath @())) {
             $script:LockPythonProgram = $candidatePath
@@ -94,7 +96,7 @@ function Select-LockPython {
         }
     }
 
-    throw ('Не найден Python 3.11–3.13. Проверены .venv проекта, соседняя training_env: ' + $trainingEnv + ', py launcher и стандартные пути установки. Установите поддерживаемый Python или восстановите training_env.')
+    throw 'Не найден Python 3.11–3.13. Проверены .venv проекта, py launcher и стандартные пути установки. Установите поддерживаемый Python для сборки; отдельная training_env не нужна.'
 }
 
 foreach ($tool in @('npm.cmd', 'cargo.exe')) {
@@ -118,7 +120,9 @@ if ($Force -or -not (Test-Path -LiteralPath $cargoLock -PathType Leaf)) {
     if (-not (Test-Path -LiteralPath $cargoLockHelper -PathType Leaf)) {
         throw 'Не найден tools\ensure_cargo_lock.ps1 для безопасной синхронизации Cargo.lock.'
     }
-    Invoke-LockCommand 'powershell.exe' @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cargoLockHelper) 'Не удалось синхронизировать Cargo.lock с Cargo.toml.'
+    $cargoLockHelperArgs = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cargoLockHelper, '-CargoPath', $rustToolchain.CargoPath, '-RustupHome', $rustToolchain.RustupHome)
+    if (-not [string]::IsNullOrWhiteSpace([string]$rustToolchain.CargoHome)) { $cargoLockHelperArgs += @('-CargoHome', $rustToolchain.CargoHome) }
+    Invoke-LockCommand 'powershell.exe' $cargoLockHelperArgs 'Не удалось синхронизировать Cargo.lock с Cargo.toml.'
 }
 
 $requirementsInputs = @('requirements.txt', 'build-requirements.txt', 'test-requirements.txt')
@@ -154,8 +158,8 @@ if ($Force -or -not (Test-Path -LiteralPath $requirementsLock -PathType Leaf)) {
         if (-not (Test-Path -LiteralPath $tempPython -PathType Leaf)) {
             throw ('Временное Python-окружение создано без ожидаемого интерпретатора: ' + $tempPython)
         }
-        Invoke-LockCommand $tempPython @('-m', 'pip', 'install', '--disable-pip-version-check', 'pip==25.3', 'pip-tools==7.5.2') 'Не удалось установить совместимую пару pip 25.3 и pip-tools 7.5.2.'
-        Invoke-LockCommand $tempPython @('-c', "import importlib.metadata as m; assert m.version('pip') == '25.3'; assert m.version('pip-tools') == '7.5.2'; print('Resolver compatibility verified: pip 25.3 / pip-tools 7.5.2')") 'Установленные версии pip/pip-tools не прошли проверку совместимости.'
+        Invoke-LockCommand $tempPython @('-m', 'pip', 'install', '--disable-pip-version-check', 'pip==26.3.1', 'pip-tools==7.7.0') 'Не удалось установить совместимую пару pip 26.3.1 и pip-tools 7.7.0.'
+        Invoke-LockCommand $tempPython @('-c', "import importlib.metadata as m; assert m.version('pip') == '26.3.1'; assert m.version('pip-tools') == '7.7.0'; print('Resolver compatibility verified: pip 26.3.1 / pip-tools 7.7.0')") 'Установленные версии pip/pip-tools не прошли проверку совместимости.'
 
         $compileArgs = @(
             '-m', 'piptools', 'compile',

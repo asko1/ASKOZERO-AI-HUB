@@ -152,7 +152,7 @@ export interface AppConfig {
   synthesisFinalProfileId: string;
   workspaceDir: string;
   pythonExecutable: string;
-  theme: string;
+  theme: "dark-emerald" | "light-blue";
   language: string;
   identityMode: "askozero" | "base_model" | "custom";
   assistantName: string;

@@ -6,12 +6,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_lora_tools_are_bundled_for_debug_and_release():
     rust = (ROOT / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
     config = (ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")
-    release = (ROOT / "tools" / "build_release.ps1").read_text(encoding="utf-8-sig")
+    verifier = (ROOT / "tools" / "verify_installed_setup.ps1").read_text(encoding="utf-8-sig")
     assert 'join("lora_adapter_tools.py")' in rust
     assert '"export_lora_adapter"' not in rust  # handler names are registered as identifiers below
     assert "export_lora_adapter, merge_lora_adapter" in rust
     assert '"../python/lora_adapter_tools.py": "python/lora_adapter_tools.py"' in config
-    assert "python\\lora_adapter_tools.py" in release
+    assert "python\\lora_adapter_tools.py" in verifier
 
 
 def test_lora_commands_use_training_interpreter_and_offline_mode():

@@ -6,8 +6,21 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 $Root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'resolve_rust_toolchain.ps1')
+$rustToolchain = Initialize-RustToolchain -ProjectRoot $Root
+
 Set-Location -LiteralPath $Root
-$Version = '0.9.9'
+$manifestPath = Join-Path $Root 'release_manifest.json'
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw 'Не найден release_manifest.json — единый источник версии и описания релиза.' }
+$ReleaseManifest = [System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+$Version = [string]$ReleaseManifest.version
+$DevelopmentBuild = [string]$ReleaseManifest.development_build
+$InstallerFileName = [string]$ReleaseManifest.installer_filename
+if ([string]::IsNullOrWhiteSpace($Version) -or [string]::IsNullOrWhiteSpace($DevelopmentBuild) -or $InstallerFileName -notmatch '\.exe$') {
+    throw 'release_manifest.json содержит неполные или некорректные данные релиза.'
+}
+$ReleaseOutputDirectory = Join-Path $Root 'release\windows-x64'
+$InstallerOutputPath = Join-Path $ReleaseOutputDirectory $InstallerFileName
 
 function Write-Stage([string]$Message) {
     Write-Host ''
@@ -49,57 +62,6 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments, [string]$Failure
 function Test-Command([string]$Name) {
     return ($null -ne (Get-Command $Name -ErrorAction SilentlyContinue))
 }
-
-function Ensure-AsciiDiagnosticLauncher {
-    $launcherPath = Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.bat'
-    $launcherLines = @(
-        '@echo off'
-        'setlocal'
-        'set "SCRIPT=%~dp0START_ASKOZERO_WITH_DIAGNOSTICS.ps1"'
-        'if not exist "%SCRIPT%" ('
-        '  echo ASKOZERO diagnostics script was not found: "%SCRIPT%"'
-        '  pause'
-        '  exit /b 2'
-        ')'
-        'start "ASKOZERO AI Hub - Live Diagnostics" powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%"'
-        'exit /b 0'
-    )
-    $expectedBytes = [System.Text.Encoding]::ASCII.GetBytes((($launcherLines -join "`r`n") + "`r`n"))
-    $needsRepair = $true
-
-    if (Test-Path -LiteralPath $launcherPath -PathType Leaf) {
-        try {
-            $currentBytes = [System.IO.File]::ReadAllBytes($launcherPath)
-            if ($currentBytes.Length -eq $expectedBytes.Length) {
-                $needsRepair = $false
-                for ($index = 0; $index -lt $expectedBytes.Length; $index++) {
-                    if ($currentBytes[$index] -ne $expectedBytes[$index]) {
-                        $needsRepair = $true
-                        break
-                    }
-                }
-            }
-        } catch {
-            $needsRepair = $true
-        }
-    }
-
-    if ($needsRepair) {
-        [System.IO.File]::WriteAllBytes($launcherPath, $expectedBytes)
-    }
-
-    $verifiedBytes = [System.IO.File]::ReadAllBytes($launcherPath)
-    if ($verifiedBytes.Length -lt 9 -or [System.Text.Encoding]::ASCII.GetString($verifiedBytes, 0, 9) -ne '@echo off') {
-        throw 'Не удалось восстановить START_ASKOZERO_WITH_DIAGNOSTICS.bat как ASCII-файл.'
-    }
-    foreach ($value in $verifiedBytes) {
-        if ($value -eq 0 -or $value -gt 127) {
-            throw 'Диагностический BAT содержит NUL или не-ASCII байты после восстановления.'
-        }
-    }
-    Write-Host 'Диагностический BAT проверен: plain ASCII, без NUL/UTF-16.' -ForegroundColor Green
-}
-
 
 function Install-PythonDependencies([string[]]$FallbackArguments, [string]$FailureMessage) {
     $lockFile = Join-Path $Root 'requirements.lock'
@@ -163,10 +125,9 @@ function Set-VsDeveloperEnvironment {
 }
 
 function Select-BuildPython {
-    # Prefer the user's dedicated sibling training_env; it is intentionally
-    # outside the ASKOZERO source directory and must never be recreated/deleted.
+    # Build tooling uses only the project-local .venv or a normal installed
+    # Python. The user's separate training_env is never a build dependency.
     $preferredPythonPaths = @(
-        (Join-Path (Split-Path -Parent $Root) 'training_env\Scripts\python.exe'),
         (Join-Path $Root '.venv\Scripts\python.exe')
     )
     foreach ($preferredPython in $preferredPythonPaths) {
@@ -268,18 +229,22 @@ function Find-NSIS {
 }
 
 function Acquire-ReleaseBuildLock {
-    $targetRelease = Join-Path $Root 'src-tauri\target\release'
-    New-Item -ItemType Directory -Force -Path $targetRelease | Out-Null
-    $lockPath = Join-Path $targetRelease '.askozero-release-build.lock'
+    $lockDirectory = Join-Path $Root 'release'
+    New-Item -ItemType Directory -Force -Path $lockDirectory | Out-Null
+    $lockPath = Join-Path $lockDirectory '.askozero-release-build.lock'
     try {
-        # FileShare.None prevents two build scripts from racing over the same Cargo/Tauri outputs.
-        $script:BuildLockStream = [System.IO.File]::Open(
+        $stream = [System.IO.File]::Open(
             $lockPath,
             [System.IO.FileMode]::OpenOrCreate,
             [System.IO.FileAccess]::ReadWrite,
             [System.IO.FileShare]::None
         )
+        # Claim ownership only after the exclusive handle has been acquired.
+        $script:BuildLockStream = $stream
+        $script:BuildLockPath = $lockPath
     } catch [System.IO.IOException] {
+        $script:BuildLockStream = $null
+        $script:BuildLockPath = $null
         throw 'Похоже, другая сборка ASKOZERO уже выполняется. Дождитесь её завершения или закройте зависшее окно сборки и повторите запуск.'
     }
 }
@@ -289,40 +254,15 @@ function Release-ReleaseBuildLock {
         $script:BuildLockStream.Dispose()
         $script:BuildLockStream = $null
     }
+    # Keep the empty lock file. Deleting a lock file after closing its handle
+    # creates a race in which another process can lock a different file inode.
+    $script:BuildLockPath = $null
 }
 
-
-function Get-ASKOZEROProcessDetails([string]$ExecutablePath) {
-    $details = @()
-    $expectedPath = [System.IO.Path]::GetFullPath($ExecutablePath)
-
-    # Prefer CIM because it exposes the full image path. Access can be restricted
-    # for elevated processes, so failure to query it must not stop the build.
-    try {
-        $processes = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='ASKOZERO.exe'" -ErrorAction Stop)
-        foreach ($process in $processes) {
-            $processPath = [string]$process.ExecutablePath
-            if ([string]::IsNullOrWhiteSpace($processPath)) { continue }
-            try { $processPath = [System.IO.Path]::GetFullPath($processPath) } catch { continue }
-            if ([string]::Equals($processPath, $expectedPath, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $details += ('PID ' + $process.ProcessId)
-            }
-        }
-    } catch {
-        # Do not fail a release because process enumeration is unavailable.
-    }
-
-    if ($details.Count -eq 0) {
-        try {
-            $sameName = @(Get-Process -Name 'ASKOZERO' -ErrorAction SilentlyContinue)
-            foreach ($process in $sameName) { $details += ('PID ' + $process.Id + ' (путь процесса не удалось подтвердить)') }
-        } catch { }
-    }
-    return $details
-}
 
 function Test-ReleaseDirectoryWritable {
-    $probePath = Join-Path $Root ('.askozero-write-probe-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    New-Item -ItemType Directory -Force -Path $ReleaseOutputDirectory | Out-Null
+    $probePath = Join-Path $ReleaseOutputDirectory ('.askozero-write-probe-' + [Guid]::NewGuid().ToString('N') + '.tmp')
     $stream = $null
     try {
         $stream = [System.IO.File]::Open(
@@ -333,7 +273,7 @@ function Test-ReleaseDirectoryWritable {
         )
         $stream.WriteByte(0x41)
     } catch {
-        throw ('Нет права создавать файлы в папке проекта: ' + $Root + '. Проверьте права NTFS/защиту папок Windows и убедитесь, что папка не открыта в режиме только чтения. Подробности: ' + $_.Exception.Message)
+        throw ('Нет права создавать файлы в папке релиза: ' + $ReleaseOutputDirectory + '. Проверьте права NTFS/защиту папок Windows. Подробности: ' + $_.Exception.Message)
     } finally {
         if ($null -ne $stream) { $stream.Dispose() }
         if (Test-Path -LiteralPath $probePath) { Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue }
@@ -342,42 +282,18 @@ function Test-ReleaseDirectoryWritable {
 
 function Assert-ReleaseOutputAccess {
     Test-ReleaseDirectoryWritable
-
-    $outputs = @('ASKOZERO.exe', 'ASKOZERO_Setup.exe', 'ASKOZERO_Portable.zip', 'SHA256SUMS.txt', 'START_ASKOZERO_WITH_DIAGNOSTICS.bat', 'START_ASKOZERO_WITH_DIAGNOSTICS.ps1')
-    foreach ($name in $outputs) {
-        $path = Join-Path $Root $name
+    foreach ($path in @($InstallerOutputPath, (Join-Path $ReleaseOutputDirectory 'SHA256SUMS.txt'))) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-
+        $name = [System.IO.Path]::GetFileName($path)
         $item = Get-Item -LiteralPath $path -ErrorAction Stop
         if (($item.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
-            throw ("Файл результата сборки помечен как Read-only: " + $path + ". Снимите атрибут 'Только чтение' и повторите сборку. Старый файл сохранён.")
+            throw ("Файл результата сборки помечен как Read-only: " + $path + ". Снимите атрибут 'Только чтение' и повторите сборку.")
         }
-
-        $processInfo = ''
-        if ($name -eq 'ASKOZERO.exe') {
-            $running = @(Get-ASKOZEROProcessDetails -ExecutablePath $path)
-            $confirmedRunning = @($running | Where-Object { $_ -notmatch 'путь процесса не удалось подтвердить' })
-            if ($confirmedRunning.Count -gt 0) {
-                $processInfo = ' Обнаружен процесс ASKOZERO: ' + ($confirmedRunning -join ', ') + '.'
-                throw ("ASKOZERO.exe сейчас запущен." + $processInfo + " Закройте приложение обычным способом через меню/кнопку закрытия и повторите BUILD_RELEASE.bat. Сборщик не будет завершать его принудительно; предыдущая версия останется нетронутой.")
-            }
-            if ($running.Count -gt 0) {
-                $processInfo = ' Обнаружен одноимённый процесс: ' + ($running -join ', ') + '; его путь не подтверждён.'
-            }
-        }
-
         $probe = $null
         $lastAccessError = $null
         for ($lockAttempt = 1; $lockAttempt -le 4; $lockAttempt++) {
             try {
-                # FileShare.None detects Explorer preview, antivirus scanning,
-                # or another process holding the output file.
-                $probe = [System.IO.File]::Open(
-                    $path,
-                    [System.IO.FileMode]::Open,
-                    [System.IO.FileAccess]::ReadWrite,
-                    [System.IO.FileShare]::None
-                )
+                $probe = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
                 $lastAccessError = $null
                 break
             } catch {
@@ -392,90 +308,27 @@ function Assert-ReleaseOutputAccess {
             }
         }
         if ($null -ne $lastAccessError) {
-            throw ("Нельзя перезаписать результат '$name': файл занят другим процессом или доступ запрещён." + $processInfo + " Закройте ASKOZERO и окна, использующие этот EXE; проверьте карантин/исключения антивируса и права на папку. Сборщик не будет принудительно завершать процессы и не удалит старый результат. Затем повторите BUILD_RELEASE.bat. Подробности Windows: " + $lastAccessError.Message)
+            throw ("Нельзя безопасно заменить '$name': файл занят или доступ запрещён. Закройте окно установки/просмотра файла. Подробности Windows: " + $lastAccessError.Message)
         }
     }
 }
 
-function Publish-ReleaseFile([string]$Source, [string]$Destination) {
-    if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
-        throw ('Не найден подготовленный файл для публикации: ' + $Source)
+function Remove-LegacyReleaseArtifacts {
+    # Historical root-level files may belong to the developer. Do not delete or
+    # rewrite them merely because their names match old release artifacts.
+    # The public workflow uploads only the canonical Setup from release/windows-x64.
+    $legacyNames = @('ASKOZERO.exe', 'ASKOZERO_Setup.exe', 'ASKOZERO_Portable.zip', 'SHA256SUMS.txt')
+    $present = @($legacyNames | ForEach-Object {
+        $candidate = Join-Path $Root $_
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { $_ }
+    })
+    if ($present.Count -gt 0) {
+        Write-Host ('  Старые файлы в корне проекта сохранены (не входят в релиз): ' + ($present -join ', ')) -ForegroundColor DarkGray
     }
 
-    $name = [System.IO.Path]::GetFileName($Destination)
-    $temporary = Join-Path $Root ('.' + $name + '.' + [Guid]::NewGuid().ToString('N') + '.new')
-    $backup = Join-Path $Root ('.' + $name + '.' + [Guid]::NewGuid().ToString('N') + '.previous')
-    try {
-        # Copy to the same volume first. Only replace the visible deliverable
-        # after the complete new file has been copied successfully.
-        Copy-Item -LiteralPath $Source -Destination $temporary -Force -ErrorAction Stop
-        if (Test-Path -LiteralPath $Destination -PathType Leaf) {
-            try {
-                [System.IO.File]::Replace($temporary, $Destination, $backup, $true)
-            } catch {
-                throw ("Не удалось безопасно заменить '$name'. Предыдущий файл сохранён. Вероятно, он открыт/запущен или доступ ограничен. Закройте приложение/просмотр файла и проверьте права папки. Подробности: " + $_.Exception.Message)
-            }
-            if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
-        } else {
-            [System.IO.File]::Move($temporary, $Destination)
-        }
-        if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) {
-            throw ('Windows не создала итоговый файл: ' + $Destination)
-        }
-    } finally {
-        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
-    }
-}
-
-
-function Publish-ReleaseDirectory([string]$SourceDirectory, [string]$DestinationDirectory) {
-    if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
-        throw ('Не найдена подготовленная папка ресурсов: ' + $SourceDirectory)
-    }
-
-    $backup = Join-Path $Root ('.resources.' + [Guid]::NewGuid().ToString('N') + '.previous')
-    $hadPrevious = Test-Path -LiteralPath $DestinationDirectory -PathType Container
-    if ($hadPrevious) {
-        try {
-            Move-Item -LiteralPath $DestinationDirectory -Destination $backup -ErrorAction Stop
-        } catch {
-            throw ('Не удалось безопасно заменить папку resources: предыдущая папка может использоваться запущенным приложением или другим процессом. Старые ресурсы сохранены. Подробности: ' + $_.Exception.Message)
-        }
-    }
-
-    try {
-        Move-Item -LiteralPath $SourceDirectory -Destination $DestinationDirectory -ErrorAction Stop
-    } catch {
-        if ($hadPrevious -and (Test-Path -LiteralPath $backup -PathType Container)) {
-            try {
-                Move-Item -LiteralPath $backup -Destination $DestinationDirectory -ErrorAction Stop
-            } catch {
-                throw ('Не удалось установить новую папку resources и автоматически вернуть старую. Предыдущая папка сохранена здесь: ' + $backup + '. Ошибка восстановления: ' + $_.Exception.Message)
-            }
-        }
-        throw ('Не удалось опубликовать новую папку resources. Предыдущие ресурсы восстановлены. Подробности: ' + $_.Exception.Message)
-    }
-
-    if ($hadPrevious) { return $backup }
-    return $null
-}
-
-function Restore-PreviousReleaseDirectory([string]$BackupDirectory, [string]$DestinationDirectory) {
-    if ([string]::IsNullOrWhiteSpace($BackupDirectory) -or -not (Test-Path -LiteralPath $BackupDirectory -PathType Container)) {
-        return
-    }
-
-    $failedDirectory = Join-Path $Root ('.resources.failed-' + [Guid]::NewGuid().ToString('N'))
-    if (Test-Path -LiteralPath $DestinationDirectory -PathType Container) {
-        Move-Item -LiteralPath $DestinationDirectory -Destination $failedDirectory -ErrorAction Stop
-    }
-    try {
-        Move-Item -LiteralPath $BackupDirectory -Destination $DestinationDirectory -ErrorAction Stop
-        if (Test-Path -LiteralPath $failedDirectory) {
-            Remove-Item -LiteralPath $failedDirectory -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    } catch {
-        throw ('Не удалось вернуть предыдущую папку resources. Резервная папка сохранена здесь: ' + $BackupDirectory + '. Подробности: ' + $_.Exception.Message)
+    $legacyResources = Join-Path $Root 'resources'
+    if (Test-Path -LiteralPath $legacyResources -PathType Container) {
+        Write-Host '  Корневая папка resources сохранена: её содержимое не удаляется автоматически.' -ForegroundColor DarkGray
     }
 }
 
@@ -588,13 +441,14 @@ function Invoke-TauriBundleWithRetry {
 }
 
 $script:BuildLockStream = $null
+$script:BuildLockPath = $null
 
 try {
-    $legacyDocsMigration = Join-Path $PSScriptRoot 'migrate_legacy_build_docs.ps1'
-    if (-not (Test-Path -LiteralPath $legacyDocsMigration -PathType Leaf)) { throw 'Не найден tools\migrate_legacy_build_docs.ps1.' }
-    & $legacyDocsMigration -ProjectRoot $Root
+    $docsCleanup = Join-Path $PSScriptRoot 'cleanup_build_history.ps1'
+    if (-not (Test-Path -LiteralPath $docsCleanup -PathType Leaf)) { throw 'Не найден tools\cleanup_build_history.ps1.' }
+    & $docsCleanup -ProjectRoot $Root
     Acquire-ReleaseBuildLock
-    Write-Host ('ASKOZERO AI Hub ' + $Version + ' — Windows release') -ForegroundColor Cyan
+    Write-Host ('ASKOZERO AI Hub ' + $Version + ' — Development Build ' + $DevelopmentBuild + ' — Windows release') -ForegroundColor Cyan
     Write-Host ('Папка проекта: ' + $Root)
 
     # Remove obsolete launcher copies from in-place upgrades; do not touch unrelated files.
@@ -605,14 +459,15 @@ try {
         Write-Host 'Удалён устаревший START_ASKOZERO.bat.' -ForegroundColor Yellow
     }
 
-    Ensure-AsciiDiagnosticLauncher
 
     # Check permissions and output-file locks before spending time on a full release build.
     # Existing successful deliverables are preserved until their replacements are complete.
     Write-Host 'Проверка lock-файлов зависимостей перед запуском Release...' -ForegroundColor Cyan
     $cargoLockHelper = Join-Path $Root 'tools\ensure_cargo_lock.ps1'
     if (-not (Test-Path -LiteralPath $cargoLockHelper -PathType Leaf)) { throw 'Не найден tools\ensure_cargo_lock.ps1 для проверки Cargo.lock.' }
-    Invoke-Checked 'powershell.exe' @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cargoLockHelper) 'Не удалось синхронизировать Cargo.lock с src-tauri\Cargo.toml.'
+    $cargoLockHelperArgs = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cargoLockHelper, '-CargoPath', $rustToolchain.CargoPath, '-RustupHome', $rustToolchain.RustupHome)
+    if (-not [string]::IsNullOrWhiteSpace([string]$rustToolchain.CargoHome)) { $cargoLockHelperArgs += @('-CargoHome', $rustToolchain.CargoHome) }
+    Invoke-Checked 'powershell.exe' $cargoLockHelperArgs 'Не удалось синхронизировать Cargo.lock с src-tauri\Cargo.toml.'
     $requiredLocks = @(
         (Join-Path $Root 'package-lock.json'),
         (Join-Path $Root 'src-tauri\Cargo.lock'),
@@ -664,6 +519,8 @@ try {
 
     Write-Stage '[1/7] Проверка инструментов сборки'
     Select-BuildPython
+    Invoke-SelectedPython @('tools\update_release_metadata.py', '--write') 'Не удалось обновить описания версии из release_manifest.json.'
+    Invoke-SelectedPython @('tools\update_release_metadata.py', '--check') 'Метаданные релиза не синхронизированы между приложением, README и GitHub Release.'
 
     if (-not (Test-Command 'node.exe')) { throw 'Node.js 22.12+ не найден. Установите Node.js и повторно откройте сборщик.' }
     if (-not (Test-Command 'npm.cmd')) { throw 'npm 10.8+ не найден. Установите Node.js вместе с npm.' }
@@ -689,6 +546,8 @@ try {
     if ($rustVersion -lt [version]'1.94.0') { throw ('Для Tauri Opener требуется Rust 1.94 или новее. Обнаружен: ' + $rustVersionText) }
 
     Set-VsDeveloperEnvironment
+    # VsDevCmd may replace PATH; restore the discovered Cargo/Rustup locations.
+    $rustToolchain = Initialize-RustToolchain -ProjectRoot $Root
 
     $installedTargets = & rustup.exe target list --installed
     if ($LASTEXITCODE -ne 0) { throw 'Не удалось получить список Rust targets.' }
@@ -730,7 +589,7 @@ try {
         Invoke-SelectedPython @('-m', 'venv', '.venv') 'Не удалось создать виртуальное окружение Python.'
     }
     if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) { throw 'После создания .venv не найден .venv\Scripts\python.exe.' }
-    Invoke-Checked $venvPython @('-m', 'pip', 'install', 'pip==25.3') 'Не удалось установить закреплённую версию pip 25.3.'
+    Invoke-Checked $venvPython @('-m', 'pip', 'install', 'pip==26.3.1') 'Не удалось установить закреплённую версию pip 26.3.1.'
     Install-PythonDependencies -FallbackArguments @('-r', 'requirements.txt', '-r', 'build-requirements.txt', '-r', 'test-requirements.txt') -FailureMessage 'Не удалось установить Python- и сборочные зависимости.'
     Install-NpmDependencies 'Не удалось установить npm-зависимости.'
 
@@ -739,10 +598,20 @@ try {
     Invoke-Checked $venvPython @('tools\audit_localization.py', '--strict-ui') 'Полная локализация интерфейса не подтверждена; выпуск заблокирован.'
     Invoke-Checked $venvPython @('tools\audit_project_hygiene.py') 'Аудит ресурсов и структуры документации завершился с ошибкой.'
     Invoke-Checked $venvPython @('tools\audit_worker_protocol.py') 'Контракт IPC Worker расходится между Rust, TypeScript и Python.'
+    Write-Stage '[4/7] Подготовка автономного Python Runtime для встроенного обучения'
+    $trainingRuntimeBuilder = Join-Path $PSScriptRoot 'prepare_training_runtime.ps1'
+    if (-not (Test-Path -LiteralPath $trainingRuntimeBuilder -PathType Leaf)) {
+        throw 'Не найден tools\prepare_training_runtime.ps1. Release без автономного Python Runtime запрещён.'
+    }
+    & $trainingRuntimeBuilder -ProjectRoot $Root
+    $trainingRuntimePython = Join-Path $Root 'python\runtime_bundle\training_runtime\python\python.exe'
+    if (-not (Test-Path -LiteralPath $trainingRuntimePython -PathType Leaf)) {
+        throw 'Подготовка Python Runtime завершилась без python.exe; упаковка Release остановлена.'
+    }
     # Run every executable Node contract suite, plus cross-runtime parity.
     Invoke-Checked 'node.exe' @('tools\audit_backend_localization.cjs') 'Backend localization contracts are not synchronized.'
     Invoke-Checked 'node.exe' @('tools\run_node_contract_tests.cjs') 'One or more Node.js contract tests failed.'
-    Invoke-Checked $venvPython @('-m', 'compileall', '-q', 'python') 'Python compileall завершился с ошибкой.'
+    Invoke-Checked $venvPython @('tools\check_python_sources.py') 'Проверка синтаксиса Python-модулей ASKOZERO завершилась с ошибкой.'
     $workerDist = Join-Path $Root 'python\build-dist'
     $workerWork = Join-Path $Root 'python\build-work'
     $workerBundle = Join-Path $Root 'python\runtime_bundle\az_worker'
@@ -758,134 +627,126 @@ try {
     Copy-Item -Path (Join-Path $builtWorker '*') -Destination $workerBundle -Recurse -Force
     if (-not (Test-Path -LiteralPath (Join-Path $workerBundle 'az_worker.exe') -PathType Leaf)) { throw 'Не удалось подготовить python\runtime_bundle\az_worker.' }
     Invoke-Checked $venvPython @('tools\verify_release_worker.py', '--worker', (Join-Path $workerBundle 'az_worker.exe'), '--training-python', $venvPython) 'Автономный Release Worker не прошёл проверку Native Trainer. Упаковка Release остановлена.'
+    # The verified runtime bundle is now the sole input needed by Tauri. These
+    # PyInstaller build trees are disposable intermediates, not app resources.
+    foreach ($workerIntermediate in @($workerDist, $workerWork)) {
+        if (Test-Path -LiteralPath $workerIntermediate -PathType Container) {
+            try {
+                Remove-Item -LiteralPath $workerIntermediate -Recurse -Force -ErrorAction Stop
+            } catch {
+                Write-Warning ('Не удалось очистить временный каталог Worker {0}: {1}' -f $workerIntermediate, $_.Exception.Message)
+            }
+        }
+    }
 
     Write-Stage '[5/7] Frontend и Rust-проверки'
     Invoke-Checked 'npm.cmd' @('run', 'build') 'Сборка TypeScript/Vite завершилась с ошибкой.'
     $cargoLockArgs = if (Test-Path -LiteralPath (Join-Path $Root 'src-tauri\Cargo.lock') -PathType Leaf) { @('--locked') } else { @() }
     Invoke-Checked 'cargo.exe' (@('test') + $cargoLockArgs + @('--manifest-path', 'src-tauri\Cargo.toml')) 'Rust-тесты завершились с ошибкой.'
+    # Cargo test writes a potentially large target/debug tree. It is not used by
+    # the subsequent Release profile and is safe to remove after tests pass.
+    $debugTarget = Join-Path $Root 'src-tauri\target\debug'
+    if (Test-Path -LiteralPath $debugTarget -PathType Container) {
+        try {
+            Remove-Item -LiteralPath $debugTarget -Recurse -Force -ErrorAction Stop
+            Write-Host ('  Удалён временный Rust debug cache: ' + $debugTarget) -ForegroundColor DarkGray
+        } catch {
+            Write-Warning ('Не удалось очистить Rust debug cache {0}: {1}' -f $debugTarget, $_.Exception.Message)
+        }
+    }
 
     Write-Stage '[6/7] Сборка приложения и NSIS-установщика'
     Invoke-TauriBundleWithRetry
 
-    Write-Stage '[7/7] Подготовка и безопасная публикация файлов'
-    # Final check immediately before staging/publishing in case the previous app was launched during the build.
+    Write-Stage '[7/7] Проверка и публикация единственного Setup'
     Assert-ReleaseOutputAccess
     $appExe = Join-Path $Root 'src-tauri\target\release\askozero-ai-hub.exe'
-    if (-not (Test-Path -LiteralPath $appExe -PathType Leaf)) { throw 'Не найден файл src-tauri\target\release\askozero-ai-hub.exe.' }
+    if (-not (Test-Path -LiteralPath $appExe -PathType Leaf)) { throw 'Не найден основной Release EXE: src-tauri\target\release\askozero-ai-hub.exe.' }
 
-    # Build every root deliverable in a private staging directory. Existing files
-    # and resources remain intact until the replacement set is ready.
-    $releaseStagingRoot = Join-Path $Root ('.askozero-release-staging-' + [Guid]::NewGuid().ToString('N'))
-    $resourcesStaging = Join-Path $releaseStagingRoot 'resources'
-    $stagedAppExe = Join-Path $releaseStagingRoot 'ASKOZERO.exe'
-    $stagedInstaller = Join-Path $releaseStagingRoot 'ASKOZERO_Setup.exe'
-    $portableZipStaging = Join-Path $env:TEMP ('ASKOZERO_Portable_' + [Guid]::NewGuid().ToString('N') + '.zip')
-    $hashStaging = Join-Path $env:TEMP ('ASKOZERO_SHA256SUMS_' + [Guid]::NewGuid().ToString('N') + '.txt')
-    $resourcesBackup = $null
+    $nsisOutput = Join-Path $Root 'src-tauri\target\release\bundle\nsis'
+    $installers = @(Get-ChildItem -LiteralPath $nsisOutput -Filter '*-setup.exe' -File -ErrorAction SilentlyContinue)
+    if ($installers.Count -eq 0) { throw 'Tauri не создал NSIS Setup (*.exe) в src-tauri\target\release\bundle\nsis.' }
+    if ($installers.Count -ne 1) { throw ('В NSIS output должно быть ровно одно Setup; обнаружено: ' + $installers.Count + '. Публикация заблокирована.') }
+    $installer = $installers[0]
+
+    # Validate the actual generated installer, not merely the pre-bundle source tree.
+    $smokeRoot = Join-Path $env:TEMP ('ASKOZERO-Setup-Smoke-' + [Guid]::NewGuid().ToString('N'))
+    $installedSetupVerifier = Join-Path $PSScriptRoot 'verify_installed_setup.ps1'
+    $workerVerifier = Join-Path $PSScriptRoot 'verify_release_worker.py'
+    if (-not (Test-Path -LiteralPath $installedSetupVerifier -PathType Leaf)) { throw 'Не найден tools\verify_installed_setup.ps1.' }
+    Invoke-Checked 'powershell.exe' @(
+        '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installedSetupVerifier,
+        '-Installer', $installer.FullName,
+        '-PythonPath', $venvPython,
+        '-WorkerVerifier', $workerVerifier,
+        '-InstallRoot', $smokeRoot
+    ) 'Фактическая тихая установка Setup или запуск Worker из установленного пакета не прошли проверку. Setup не будет опубликован.'
+
+    $finalizer = Join-Path $PSScriptRoot 'finalize_release_output.ps1'
+    if (-not (Test-Path -LiteralPath $finalizer -PathType Leaf)) {
+        throw 'Не найден tools\finalize_release_output.ps1 для безопасной нормализации единственного Setup.'
+    }
+    & $finalizer -ProjectRoot $Root
+    if (-not (Test-Path -LiteralPath $InstallerOutputPath -PathType Leaf)) {
+        throw 'Финализатор завершился без canonical ASKOZEROAIHub_Setup.exe.'
+    }
+    $publishedChecksum = Join-Path $ReleaseOutputDirectory 'SHA256SUMS.txt'
+    if (-not (Test-Path -LiteralPath $publishedChecksum -PathType Leaf)) {
+        throw 'Финализатор не создал SHA256SUMS.txt.'
+    }
+    $expectedHash = (Get-FileHash -LiteralPath $InstallerOutputPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $checksumText = [System.IO.File]::ReadAllText($publishedChecksum)
+    if ($checksumText -notmatch [regex]::Escape($expectedHash)) {
+        throw 'Контрольная сумма canonical Setup не совпадает с опубликованным SHA256SUMS.txt.'
+    }
+    Remove-LegacyReleaseArtifacts
+
+
+    # From here the exact installer has passed a real isolated install + Worker
+    # protocol smoke test. Compiled intermediates and the temporary source bundle
+    # can now be deleted without affecting the published installer or user data.
+    Write-Stage '[Cleanup] Очистка компиляционных и временных ресурсов после проверки Setup'
+    $cargoTargetRoot = Join-Path $Root 'src-tauri\target'
     try {
-        New-Item -ItemType Directory -Force -Path (Join-Path $resourcesStaging 'python') | Out-Null
-        New-Item -ItemType Directory -Force -Path (Join-Path $resourcesStaging 'python-runtime') | Out-Null
-        # The Tauri installer places bundle.resources below $INSTDIR\resources.
-        # The standalone/portable release must mirror that exact $RESOURCE layout
-        # beside ASKOZERO.exe, otherwise windows_shell.rs cannot load its branded ICO.
-        $iconSource = Join-Path $Root 'src-tauri\icons\icon.ico'
-        $iconResourceDirectory = Join-Path $resourcesStaging 'icons'
-        $iconResource = Join-Path $iconResourceDirectory 'ASKOZERO.ico'
-        if (-not (Test-Path -LiteralPath $iconSource -PathType Leaf)) {
-            throw 'Исходная ASKOZERO ICO не найдена: src-tauri\icons\icon.ico.'
+        Invoke-Checked 'cargo.exe' @('clean', '--manifest-path', 'src-tauri\Cargo.toml') 'Cargo не смог очистить временные Rust build artifacts.'
+        Write-Host 'Удалён src-tauri\target (debug/release cache и промежуточные EXE).' -ForegroundColor DarkGray
+    } catch {
+        Write-Warning ('cargo clean не выполнился; пробую удалить только генерируемый src-tauri\target: ' + $_.Exception.Message)
+        if (Test-Path -LiteralPath $cargoTargetRoot -PathType Container) {
+            try { Remove-Item -LiteralPath $cargoTargetRoot -Recurse -Force -ErrorAction Stop }
+            catch { Write-Warning ('Не удалось очистить src-tauri\target: ' + $_.Exception.Message) }
         }
-        New-Item -ItemType Directory -Force -Path $iconResourceDirectory | Out-Null
-        Copy-Item -LiteralPath $iconSource -Destination $iconResource -Force
-        $sourceIconHash = (Get-FileHash -LiteralPath $iconSource -Algorithm SHA256).Hash
-        $stagedIconHash = (Get-FileHash -LiteralPath $iconResource -Algorithm SHA256).Hash
-        if ($sourceIconHash -ne $stagedIconHash) {
-            throw 'Контрольная сумма ASKOZERO.ico в portable resources не совпадает с исходной иконкой.'
-        }
-        Write-Host ('Branded ICO staged for standalone/portable runtime: ' + $iconResource) -ForegroundColor Green
-        Copy-Item -LiteralPath (Join-Path $Root 'python\az_worker.py') -Destination (Join-Path $resourcesStaging 'python\az_worker.py') -Force
-        Copy-Item -LiteralPath (Join-Path $Root 'python\launch_config_evaluator.py') -Destination (Join-Path $resourcesStaging 'python\launch_config_evaluator.py') -Force
-        Copy-Item -LiteralPath (Join-Path $Root 'python\compute_backends.py') -Destination (Join-Path $resourcesStaging 'python\compute_backends.py') -Force
-        Copy-Item -LiteralPath (Join-Path $Root 'python\image_runtime.py') -Destination (Join-Path $resourcesStaging 'python\image_runtime.py') -Force
-        Copy-Item -LiteralPath (Join-Path $Root 'python\training_runtime.py') -Destination (Join-Path $resourcesStaging 'python\training_runtime.py') -Force
-        Copy-Item -LiteralPath (Join-Path $Root 'python\native_lora_trainer.py') -Destination (Join-Path $resourcesStaging 'python\native_lora_trainer.py') -Force
-        Copy-Item -LiteralPath (Join-Path $Root 'python\lora_adapter_tools.py') -Destination (Join-Path $resourcesStaging 'python\lora_adapter_tools.py') -Force
-        Copy-Item -Path (Join-Path $Root 'python\runtime_bundle\*') -Destination (Join-Path $resourcesStaging 'python-runtime') -Recurse -Force
-        if (-not (Test-Path -LiteralPath (Join-Path $resourcesStaging 'python-runtime\az_worker\az_worker.exe') -PathType Leaf)) {
-            throw 'В подготовленные resources не попал автономный Python worker.'
-        }
-        Copy-Item -LiteralPath $appExe -Destination $stagedAppExe -Force
-        $diagnosticLauncher = Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.bat'
-        $stagedDiagnosticLauncher = Join-Path $releaseStagingRoot 'START_ASKOZERO_WITH_DIAGNOSTICS.bat'
-        $diagnosticScript = Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.ps1'
-        $stagedDiagnosticScript = Join-Path $releaseStagingRoot 'START_ASKOZERO_WITH_DIAGNOSTICS.ps1'
-        if (-not (Test-Path -LiteralPath $diagnosticLauncher -PathType Leaf)) { throw 'Diagnostic launcher is missing from the source root.' }
-        Copy-Item -LiteralPath $diagnosticLauncher -Destination $stagedDiagnosticLauncher -Force
-        if (-not (Test-Path -LiteralPath $diagnosticScript -PathType Leaf)) { throw 'Diagnostic PowerShell script is missing from the source root.' }
-        Copy-Item -LiteralPath $diagnosticScript -Destination $stagedDiagnosticScript -Force
+    }
 
-        $nsisOutput = Join-Path $Root 'src-tauri\target\release\bundle\nsis'
-        $installer = Get-ChildItem -LiteralPath $nsisOutput -Filter '*.exe' -File -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if (-not $installer) { throw 'Tauri не создал NSIS EXE в src-tauri\target\release\bundle\nsis.' }
-        Copy-Item -LiteralPath $installer.FullName -Destination $stagedInstaller -Force
-
-        Compress-Archive -Path (Join-Path $releaseStagingRoot '*') -DestinationPath $portableZipStaging -Force
-        if (-not (Test-Path -LiteralPath $portableZipStaging -PathType Leaf)) { throw 'Не удалось подготовить ASKOZERO_Portable.zip.' }
-
-        $hashLines = @(
-            ((Get-FileHash -LiteralPath $stagedAppExe -Algorithm SHA256).Hash + '  ASKOZERO.exe'),
-            ((Get-FileHash -LiteralPath $stagedInstaller -Algorithm SHA256).Hash + '  ASKOZERO_Setup.exe'),
-            ((Get-FileHash -LiteralPath $portableZipStaging -Algorithm SHA256).Hash + '  ASKOZERO_Portable.zip')
-        )
-        Set-Content -LiteralPath $hashStaging -Value $hashLines -Encoding ASCII
-
-        # Publish independently downloadable artifacts first. The desktop app and
-        # its companion resources are committed last, with rollback on EXE failure.
-        Publish-ReleaseFile -Source $stagedInstaller -Destination (Join-Path $Root 'ASKOZERO_Setup.exe')
-        Publish-ReleaseFile -Source $portableZipStaging -Destination (Join-Path $Root 'ASKOZERO_Portable.zip')
-        Publish-ReleaseFile -Source $hashStaging -Destination (Join-Path $Root 'SHA256SUMS.txt')
-
-        Assert-ReleaseOutputAccess
-        $resourcesBackup = Publish-ReleaseDirectory -SourceDirectory $resourcesStaging -DestinationDirectory (Join-Path $Root 'resources')
-        try {
-            $publishedIcon = Join-Path $Root 'resources\icons\ASKOZERO.ico'
-            if (-not (Test-Path -LiteralPath $publishedIcon -PathType Leaf)) {
-                throw 'Опубликованный resources не содержит обязательную иконку resources\icons\ASKOZERO.ico.'
+    foreach ($temporaryPath in @(
+        (Join-Path $Root 'python\build-dist'),
+        (Join-Path $Root 'python\build-work'),
+        (Join-Path $Root 'dist')
+    )) {
+        if (Test-Path -LiteralPath $temporaryPath -PathType Container) {
+            try {
+                Remove-Item -LiteralPath $temporaryPath -Recurse -Force -ErrorAction Stop
+                Write-Host ('  Удалено: ' + $temporaryPath) -ForegroundColor DarkGray
+            } catch {
+                Write-Warning ('Не удалось очистить временный каталог {0}: {1}' -f $temporaryPath, $_.Exception.Message)
             }
-            $publishedIconHash = (Get-FileHash -LiteralPath $publishedIcon -Algorithm SHA256).Hash
-            if ($sourceIconHash -ne $publishedIconHash) {
-                throw 'SHA-256 опубликованной ASKOZERO.ico не совпадает с исходной иконкой; EXE не будет заменён.'
-            }
-            Publish-ReleaseFile -Source $stagedAppExe -Destination (Join-Path $Root 'ASKOZERO.exe')
-            Publish-ReleaseFile -Source $stagedDiagnosticLauncher -Destination (Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.bat')
-            Publish-ReleaseFile -Source $stagedDiagnosticScript -Destination (Join-Path $Root 'START_ASKOZERO_WITH_DIAGNOSTICS.ps1')
-        } catch {
-            if ($null -ne $resourcesBackup) {
-                Restore-PreviousReleaseDirectory -BackupDirectory $resourcesBackup -DestinationDirectory (Join-Path $Root 'resources')
-                $resourcesBackup = $null
-            }
-            throw
         }
-
-        if ($null -ne $resourcesBackup -and (Test-Path -LiteralPath $resourcesBackup -PathType Container)) {
-            Remove-Item -LiteralPath $resourcesBackup -Recurse -Force -ErrorAction SilentlyContinue
-            $resourcesBackup = $null
+    }
+    $runtimeBundleRoot = Join-Path $Root 'python\runtime_bundle'
+    if (Test-Path -LiteralPath $runtimeBundleRoot -PathType Container) {
+        Get-ChildItem -LiteralPath $runtimeBundleRoot -Force | Where-Object { $_.Name -ne 'README.txt' } | ForEach-Object {
+            try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop }
+            catch { Write-Warning ('Не удалось очистить временный Worker bundle {0}: {1}' -f $_.FullName, $_.Exception.Message) }
         }
-    } finally {
-        if (Test-Path -LiteralPath $releaseStagingRoot) { Remove-Item -LiteralPath $releaseStagingRoot -Recurse -Force -ErrorAction SilentlyContinue }
-        if (Test-Path -LiteralPath $portableZipStaging) { Remove-Item -LiteralPath $portableZipStaging -Force -ErrorAction SilentlyContinue }
-        if (Test-Path -LiteralPath $hashStaging) { Remove-Item -LiteralPath $hashStaging -Force -ErrorAction SilentlyContinue }
     }
 
     Write-Host ''
-    Write-Host 'ГОТОВО! DEV 0.9.9 собран.' -ForegroundColor Green
-    Write-Host '  ASKOZERO.exe          — запуск приложения'
-    Write-Host '  ASKOZERO_Setup.exe    — установщик Windows'
-    Write-Host '  ASKOZERO_Portable.zip — переносимая версия с ресурсами'
-    Write-Host '  SHA256SUMS.txt        — контрольные суммы'
-    Write-Host '  START_ASKOZERO_WITH_DIAGNOSTICS.bat — запуск с живым журналом процессов'
-    Write-Host 'EXE использует Windows GUI subsystem: консоль при обычном запуске не открывается.'
-    if (-not $env:GITHUB_ACTIONS) { Start-Process explorer.exe -ArgumentList ('"' + $Root + '"') }
+    Write-Host ('ГОТОВО! ASKOZERO AI Hub ' + $Version + ' — Development Build ' + $DevelopmentBuild + ' собран и проверен.') -ForegroundColor Green
+    Write-Host ('  ' + (Join-Path 'release\windows-x64' $InstallerFileName) + ' — единственный установщик Windows')
+    Write-Host '  release\windows-x64\SHA256SUMS.txt — SHA-256 контрольная сумма'
+    Write-Host '  Portable ZIP, второй ASKOZERO.exe и диагностические launcher-файлы не публикуются.'
+    Write-Host '  Rust target, dist и временный Worker bundle очищены после smoke-test.'
+    if (-not $env:GITHUB_ACTIONS) { Start-Process explorer.exe -ArgumentList ('"' + $ReleaseOutputDirectory + '"') }
     Release-ReleaseBuildLock
     exit 0
 }

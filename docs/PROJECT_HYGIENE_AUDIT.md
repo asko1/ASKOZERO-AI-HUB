@@ -1,65 +1,29 @@
-# ASKOZERO AI Hub — project hygiene audit
+# ASKOZERO AI Hub — project hygiene
 
-**Current source:** Development Build 110 (based on Build 109)  
-**Scope:** source file inventory, active imports/resource maps, package dependencies, build entry points and documentation freshness.  
-**Policy:** remove only files/dependencies with no active runtime, build, test, migration or documented user workflow. Never remove user data.
+The repository keeps durable product documentation, architecture decision records, build instructions and one current quality report. Per-build verification sheets, engineering-status snapshots and one-off update instructions are not product features and are not needed to reproduce a build; the chronological `CHANGELOG_0.9.9_PRE_RELEASE.md` remains the compact history of product changes.
 
-## Current structural snapshot
+## Retained documentation
 
-- Unique `docs/BUILD_*_VERIFICATION.md` reports are retained as engineering evidence; the executable audit verifies that no byte-identical duplicate verification reports exist.
-- Tauri bundle resource entries are checked against existing source files/directories by the executable audit.
-- All Rust modules declared by `src-tauri/src/lib.rs` exist; frontend modules imported by `src/App.tsx` exist.
-- Python runtime entry points are referenced by the worker, Tauri resource map or PyInstaller spec. The launch evaluator is loaded dynamically by the worker, so it must not be deleted based on a static-import-only search.
-- `docs/LOCALIZATION_INVENTORY.json` is generated from the current source tree; use `python tools/audit_localization.py --strict-ui --write-inventory` to refresh it.
-- `tools/audit_project_hygiene.py` (this audit's executable guard) validates report uniqueness, Tauri resource existence, Worker packaging, and the standalone/portable branded ICO staging path.
+- `README.md` — project overview and current build summary.
+- `CHANGELOG_0.9.9_PRE_RELEASE.md` — chronological product changes.
+- `docs/BUILD_WINDOWS.md` and `docs/development/BUILD_AND_RELEASE.md` — maintainer build instructions.
+- `docs/USER_INSTALLATION.md` — end-user installation instructions.
+- `docs/TRAINING_SYSTEM.md`, `docs/WORKER_PROTOCOL_V1.md`, `docs/ADAPTER_ARCHITECTURE.md`, localization, media, model and voice guides — current technical contracts.
+- `docs/adr/` — durable architecture decisions.
+- `docs/development/QUALITY_REPORT.md` — the current verification state and its limits.
 
-## Removed in Build 84
+## Removed documentation clutter
 
-| File/dependency | Evidence | Action |
-|---|---|---|
-| `BUILD_INSTALLER.bat` | Its only operation was calling `BUILD_RELEASE.bat`; the canonical release flow already creates `ASKOZERO.exe`, `ASKOZERO_Setup.exe` and `ASKOZERO_Portable.zip`. No current docs or build workflow depended on the alias. | Removed; use `BUILD_RELEASE.bat`. |
-| `PREPARE_PYTHON_DEPS.bat` | Not called by BUILD_TEST/BUILD_RELEASE/CI. It duplicated PyInstaller setup and copied the executable to `python/runtime_bundle/az_worker.exe`, while the verified Release layout expects `python/runtime_bundle/az_worker/az_worker.exe`. | Removed to eliminate a misleading, incompatible alternate packager. |
-| `docs/DEEPSEEK_HANDOFF.md` | Assistant-specific handoff labelled Build 45; it described `compat/v0_4` as active although current worker/build hygiene explicitly requires that legacy directory to be absent. No current source/docs linked to it. | Removed as stale and misleading. |
-| `docs/PROJECT_ESTIMATE.md` | Effort estimate was explicitly based on Development Build 31 and has no current consumer. Its hours no longer describe the Build 90 source tree. | Removed; a new estimate requires a fresh scope and evidence. |
-| `ddgs` Python package | No import, invocation or runtime feature references were found in active Python, Rust, TypeScript, tests or tools. It was only installed, collected into PyInstaller and checked by the unused alternate setup BAT. | Removed from `requirements.txt` and PyInstaller collection. |
+- `docs/BUILD_*_VERIFICATION.md` — per-build test snapshots, superseded by the current quality report and the chronological changelog.
+- `docs/BUILD_*_ENGINEERING_STATUS.md`, `*_ARCHITECTURE_AUDIT.md`, `*_AUDIT_REPORT.md`, `LOCALIZATION_BUILD_*_STATUS.md` and other per-build localization snapshots — duplicated development commentary, not build inputs.
+- `BUILD*_UPDATE_INSTRUCTIONS.txt` from the project root and `docs/archive/` — obsolete one-off update recipes; the general maintainer and user guides replace them.
 
-## Retained deliberately
+The build preflight removes only those exact, generated naming patterns from old source checkouts. It does not recursively delete directories, user files, settings, models, datasets, LoRA/checkpoints, logs or credentials.
 
-- `psutil`: imported by `python/az_worker.py` for CPU, memory, core-count and frequency telemetry.
-- `requests`, `requests-toolbelt`, `Pillow`, `pypdf`, `python-docx`: used by worker network upload, image, PDF and DOCX workflows.
-- `launch_config_evaluator.py`, `image_runtime.py`, `training_runtime.py`, `native_lora_trainer.py`: active direct/dynamic worker modules and release resources.
-- All `tests/` and `tools/test_*.cjs`: pytest discovers Python tests; the Node runner discovers every `test_*.cjs` suite automatically. They are developer/CI assets, not installed app features.
-- `tools/audit_*`, build scripts, diagnostics launcher, `.github/workflows`, icon assets and `python/runtime_bundle/README.txt`: active build, CI, packaging or source-control support.
-- All unique build verification reports and the chronological changelog: retained as traceability evidence. They are not included in the Tauri runtime resource map.
-- `docs/LOCALIZATION_INVENTORY.json`: generated QA inventory; it is regenerated by `python tools/audit_localization.py --strict-ui --write-inventory`.
-- `docs/archive/BUILD83_UPDATE_INSTRUCTIONS.txt` and archived Build 84–106 update instructions: historical update instructions retained outside the active project root. The Build 98, 99 and 101 legacy root guides are handled by the safe build preflight.
+This cleanup improves source-tree clarity; it does not materially shrink the installed application because `docs/` is not part of the Tauri resource bundle. Installed size is controlled by the explicit resource map and release finalizer.
 
-## Explicit non-removal findings
+## Safety rules
 
-- No byte-identical duplicate source files were found in the Build 89 archive.
-- No active TypeScript source module or Rust module was identified as orphaned by import/module declarations.
-- `App.tsx`, `src-tauri/src/lib.rs`, `src-tauri/src/tasks.rs`, `python/az_worker.py` and `python/training_runtime.py` are large, but are active core modules. They are refactoring candidates, not removable files.
-- Historical Build verification reports are numerous but unique. Deleting them would remove engineering evidence without reducing the installed application, because `docs/` is not part of the Tauri resource bundle.
-- No user models, environments, configuration, datasets, LoRA adapters, checkpoints, chat databases, history backups, logs or credentials are part of this source-only cleanup.
-
-## Remaining reproducibility gaps (not safe to fabricate here)
-
-- `package-lock.json`, `src-tauri/Cargo.lock` and `requirements.lock` are not included in this source package. The source archive intentionally omits generated lockfiles. The target Windows machine generates them through `GENERATE_BUILD_LOCKS.bat` or automatically from `BUILD_TEST.bat` / `BUILD_RELEASE.bat`, with Node, Rust, Python and first-time registry access.
-- `BUILD_TEST.bat` and `BUILD_RELEASE.bat` invoke the lock generator automatically when locks are missing or the Python lock has no SHA-256 entries. They stop before dependency installation/packaging if generation or validation fails; local registry access is still required on first generation.
-- The generator pins a pip/pip-tools pair (`pip==25.3`, `pip-tools==7.5.2`) known to be compatible but a byte-for-byte Windows release is only established after the generated hashes/lockfiles are stored and the full Windows CI/build flow passes.
-
-These are missing generated artifacts, not unused files. No fake lockfiles were generated in this environment.
-
-## Verification boundary
-
-The structural audit does not prove Rust/Cargo compilation, frontend production build, PyInstaller/NSIS packaging or Windows device acceptance. Run `BUILD_TEST.bat` on the target Windows machine before `BUILD_RELEASE.bat`.
-
-
-## Historical context — Development Build 99
-
-- Build 99 preserves Build 98 user-data and architectural boundaries while correcting explicit and automatic Media Studio engine/model path resolution.
-- Added `tests/test_image_model_resolution.py` to cover SD 1.5, supported file extensions, explicit-path precedence, cloud-sync directory names, incomplete downloads and actionable missing-path diagnostics.
-- Added `docs/adr/ADR-0099-media-studio-explicit-model-paths.md`; no user models or workspaces are moved or copied.
-- Current update instructions are `BUILD110_UPDATE_INSTRUCTIONS.txt`; historical Build 98, 99, 101, 107, 108 and 109 guides are archived under `docs/archive/`.
-- The executable hygiene audit requires archived historical guides, retained verification reports, engineering status records, ADRs and runtime resources.
-- Build 107 adds regression coverage for guide migration and the Media Studio 1–20 image-count contract. Build 109 isolates the Windows taskkill runner in the sd-cli cancellation race test so `subprocess.run` does not use the test fake `Popen`. Build 110 stages the branded ICO for root/portable EXE outputs and tests path/hash parity with Tauri NSIS resources.
+- Preserve all files referenced by Rust module declarations, TypeScript imports, Python imports/PyInstaller spec, Tauri resource maps, test discovery and build scripts.
+- Never remove user-selected data roots or their contents during build cleanup.
+- Delete generated Rust, frontend and Python build caches only after the exact installer has passed its installation and runtime smoke tests.

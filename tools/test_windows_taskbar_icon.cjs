@@ -20,8 +20,8 @@ const iconResourceEntries = Object.entries(resources).filter(([source, target]) 
 if (iconResourceEntries.length !== 1) fail('Tauri must map exactly src-tauri/icons/icon.ico to the runtime resource icons/ASKOZERO.ico.');
 const [iconSource, iconTarget] = iconResourceEntries[0];
 if (!fs.existsSync(path.join(root, 'src-tauri', iconSource))) fail(`Branded ICO source is missing: ${iconSource}`);
-// Tauri's Windows $RESOURCE directory is installed as $INSTDIR\resources.
-const nsisResourcePath = path.win32.join('$INSTDIR', 'resources', ...String(iconTarget).split(/[\\/]+/));
+// Tauri NSIS bundle.resources targets are installed relative to $INSTDIR; on Windows resource_dir() is the executable directory.
+const nsisResourcePath = path.win32.join('$INSTDIR', ...String(iconTarget).split(/[\\/]+/));
 const installerHooks = tauri.bundle?.windows?.nsis?.installerHooks;
 if (installerHooks !== 'nsis/installer-hooks.nsh') fail('The NSIS post-install icon hook is not configured.');
 const installerHook = read('src-tauri/nsis/installer-hooks.nsh');
@@ -29,14 +29,15 @@ if (!installerHook.includes('NSIS_HOOK_POSTINSTALL') || !installerHook.includes(
 if (!installerHook.includes('CreateShortcut') || !installerHook.includes('SetLnkAppUserModelId')) fail('The installer must set the branded ICO and matching AppUserModelID on created Start Menu/Desktop shortcuts.');
 if (!installerHook.includes('asko_icon_resource_missing') || !installerHook.includes('Abort')) fail('The installer must fail clearly instead of silently creating generic-icon shortcuts when the required ICO is missing.');
 const releaseBuilder = read('tools/build_release.ps1');
-if (!releaseBuilder.includes("Join-Path $Root 'src-tauri\\icons\\icon.ico'") ||
-    !releaseBuilder.includes("Join-Path $resourcesStaging 'icons'") ||
-    !releaseBuilder.includes("Join-Path $iconResourceDirectory 'ASKOZERO.ico'") ||
-    !releaseBuilder.includes('Copy-Item -LiteralPath $iconSource -Destination $iconResource -Force')) {
-  fail('Standalone/portable Release staging must copy the same source ICO to resources\\icons\\ASKOZERO.ico beside ASKOZERO.exe.');
+if (!releaseBuilder.includes('verify_installed_setup.ps1') || !releaseBuilder.includes('ASKOZERO-Setup-Smoke-')) {
+  fail('The actual NSIS Setup must be silently installed and checked before it is published.');
 }
-if (!releaseBuilder.includes('$sourceIconHash -ne $stagedIconHash')) fail('Release staging must verify the copied icon SHA-256 before publishing.');
-if (!releaseBuilder.includes("Join-Path $Root 'resources\\icons\\ASKOZERO.ico'") || !releaseBuilder.includes('$sourceIconHash -ne $publishedIconHash')) fail('The final root resources icon must be checked before ASKOZERO.exe is published.');
+if (!releaseBuilder.includes("$InstallerFileName") || !releaseBuilder.includes("'SHA256SUMS.txt'")) {
+  fail('Release must publish one manifest-named Setup and its SHA-256 checksum, not a standalone or portable duplicate.');
+}
+if (releaseBuilder.includes('Compress-Archive') || releaseBuilder.includes('$portableZipStaging')) {
+  fail('The standard release must not create a Portable ZIP.');
+}
 const main = read('src-tauri/src/lib.rs');
 if (!main.includes('windows_shell::initialize_taskbar_identity()')) fail('AppUserModelID is not initialized at process startup.');
 const runStart = main.indexOf('pub fn run()');
@@ -67,9 +68,9 @@ if (!shell.includes('SendMessageW(root_hwnd, WM_GETICON, ICON_BIG') || !shell.in
 if (!shell.includes('SetClassLongPtrW(target, GCLP_HICON') || !shell.includes('SetClassLongPtrW(target, GCLP_HICONSM')) fail('Window class large and small icons must also be assigned for taskbar fallback paths.');
 if (!shell.includes('window.path().resource_dir()') ||
     !shell.includes('resolve_packaged_icon_path(&executable_directory)') ||
-    !shell.includes('.join("resources")\n        .join("icons")\n        .join("ASKOZERO.ico")') ||
-    shell.includes('resource_dir.join("icons").join("ASKOZERO.ico")')) {
-  fail('Native icon loader must resolve <Windows executable directory>\\resources\\icons\\ASKOZERO.ico; Tauri resource_dir() is the executable directory on Windows.');
+    !shell.includes('.join("icons")\n        .join("ASKOZERO.ico")') ||
+    shell.includes('.join("resources")\n        .join("icons")')) {
+  fail('Native icon loader must resolve <Windows executable directory>\\icons\\ASKOZERO.ico; Tauri NSIS installs configured resource targets relative to $INSTDIR.');
 }
 if (!shell.includes('const LR_LOADFROMFILE: u32 = 0x0010') || !shell.includes('LoadImageW(ptr::null_mut(), wide_path.as_ptr(), IMAGE_ICON')) fail('Native icon must be loaded directly from the packaged ICO file, not guessed PE resource identifiers.');
 if (!shell.includes('SHGetPropertyStoreForWindow') || !shell.includes('PKEY_RELAUNCH_ICON') || !shell.includes('PKEY_APP_USER_MODEL_ID')) fail('Per-window Shell properties must set AppUserModelID and RelaunchIconResource so Explorer uses the branded taskbar/pinned icon.');

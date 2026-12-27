@@ -1,3 +1,207 @@
+# ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R10
+
+## Development Build 115 R10 — Move GPU memory enumeration from PowerShell CodeDom to native DXGI
+
+- Removed the PowerShell Add-Type -TypeDefinition DXGI implementation that could fail before enumeration when .NET CodeDom could not canonicalize the current TEMP/TMP path.
+- Added native Rust DXGI enumeration through dxgi.dll, using IDXGIFactory1::EnumAdapters1 and IDXGIAdapter1::GetDesc1 for pointer-width DedicatedVideoMemory, with the DXGI 1.0 EnumAdapters/GetDesc fallback and explicit HRESULT diagnostics.
+- Kept the vendor-neutral inventory and matching pipeline: WMI/CIM supplies adapter names, driver versions and PCI PNP IDs; native DXGI supplies dedicated memory and PCI IDs; a unique PCI match is required before VRAM is marked confirmed.
+- Passed the small native DXGI result into the existing CIM process through process-local environment data. PowerShell remains responsible only for Windows CIM inventory and JSON shaping; no C# compilation, TEMP/TMP workaround, or system configuration change is needed.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R9 — Make installed-Setup smoke-test cleanup idempotent
+
+- Fixed the Release blocker where the NSIS uninstaller removed the temporary smoke-test directory and the verifier then incorrectly treated the already-missing directory as a cleanup failure.
+- Smoke-test cleanup now rechecks the install root after silent uninstall and after any removal race; an already-absent temporary directory is accepted, while a directory that remains after cleanup still fails the build.
+- Moved the final smoke-test PASS summary until after cleanup has completed, preventing contradictory PASS-then-FAIL output.
+- Added regression tests for uninstaller-owned directory removal, missing-directory race handling, and reporting PASS only after cleanup.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R8 — Fix Windows NSIS resource paths and installed Worker verification
+
+- Corrected the Windows NSIS resource layout: configured Tauri bundle.resources targets are installed directly below $INSTDIR.
+- Aligned the installer post-install gate and exact-Setup smoke test with the actual Worker, Python runtime, LoRA utility and icon locations.
+- Aligned the Windows taskbar icon loader with Tauri resource_dir(), which resolves to the directory containing the main executable.
+- Added regression tests preventing an extra resources\ prefix from returning in installer, smoke-test or native icon paths.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Fix NSIS installed resource root and Worker verification
+
+- Fixed the root cause of the R7 `AZI-SETUP-1201` failure: Tauri's Windows NSIS template installs configured resource targets directly below `$INSTDIR`; it does not add an extra `resources\` directory.
+- Updated the NSIS post-install gate to check `python-runtime\az_worker\az_worker.exe`, the frozen trainer/backend payload, `python\lora_adapter_tools.py`, `icons\ASKOZERO.ico`, and `training-runtime\python\python.exe` relative to `$INSTDIR`.
+- Updated the exact-Setup smoke test to inspect those same install-root paths.
+- Updated the Windows taskbar icon loader to use `resource_dir()/icons/ASKOZERO.ico`, matching Tauri's Windows `resource_dir()` and NSIS target semantics.
+- Added regression checks that compare Tauri resource targets, NSIS hooks, Rust icon lookup, and the post-install smoke verifier; the old extra `resources\` prefix is explicitly rejected.
+- Corrected architecture/training documentation that repeated the incorrect extra-directory assumption.
+
+
+## Previous revision — Development Build 115 R7 — Fix embedded Python package-path validation on Windows PowerShell 5.1
+
+- Replaced the embedded Python runtime -c probe with a temporary UTF-8 probe script, avoiding legacy Windows PowerShell 5.1 native-argument quote stripping.
+- The probe still verifies that the private CPython runtime loads only the explicitly selected data-root ML site-packages through ASKOZERO_TRAINING_SITE_PACKAGES.
+- The probe file and temporary probe directory are removed after validation, including on failure; no global PATH, registry or Python installation is modified.
+- Added a regression contract preventing reintroduction of the fragile nested-quote -c invocation.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R6 — Correct CPython embeddable runtime checksum
+
+- Corrected the CPython embeddable runtime SHA-256 to the official pythonembed-3.13-64 entry in python.org Windows-3.13.17.json; the checksum now matches the exact embeddable-amd64.zip URL.
+- Kept strict SHA-256 verification enabled. A file with any other hash is still rejected and removed; the downloader does not accept a checksum reported by an untrusted download source.
+- Added a regression contract that pins the CPython URL, official manifest entry and its SHA-256 together so the similarly named embed archive cannot be confused with the embeddable package again.
+- No Python installer, system PATH change, registry registration, external training_env dependency or user-data migration is introduced by this checksum correction.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R5 — PowerShell runtime staging fix and documentation cleanup
+
+- Fixed Windows PowerShell 5.1 parsing in the CPython download failure path by formatting the message without ambiguous variable-colon interpolation.
+- Kept the SHA-256-verified CPython 3.13 embeddable runtime staging and pip verification unchanged; no Python installer, PATH edit or registry registration is introduced.
+- Removed obsolete per-build verification reports, engineering status notes and historical update instruction files; retained the actual product documentation, technical guides, ADRs and chronological changelog.
+- Added a single current quality report and a focused documentation-hygiene contract so the source tree no longer grows hundreds of duplicate build notes.
+- The cleanup targets repository documentation only; user data, app resources, runtime modules, tests, build tools and existing storage paths are preserved.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R4 — Deterministic app-local CPython staging for Native LoRA training
+
+- Replaced the fragile quiet Python EXE installer stage with the official CPython 3.13.17 embeddable ZIP; python.exe, python313.dll and the standard-library ZIP are extracted deterministically into the exact Tauri resource directory.
+- Pinned and SHA-256 verifies both the CPython embeddable archive and pip 26.3.1 wheel before extraction; the builder verifies python.exe, python313.dll, python313.zip, python313._pth and pip before bundling.
+- Removed the Python installer process from runtime staging, so staging does not register Python, edit PATH, create a system Python installation or depend on TargetDir argument parsing.
+- Added an app-local sitecustomize bridge so the isolated embedded interpreter can load the ML packages installed under the user-selected ASKOZERO data workspace without relying on PYTHONPATH or a sibling training_env.
+- Added a runtime smoke test proving the selected-workspace package path is visible to the embedded interpreter before Tauri bundling; missing runtime files now report the exact missing path and source archive validation result.
+- Kept all existing application features, user data, models, datasets, LoRA/checkpoints and the selected data-root contract unchanged.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R3 — Python source validation scope fix for bundled CPython runtime
+
+- Fixed BUILD_TEST and BUILD_RELEASE Python syntax validation: the build interpreter now checks ASKOZERO-owned Python modules only and skips the separate CPython distribution under python/runtime_bundle.
+- Added a dedicated syntax-check helper that honors source encoding, reports exact file and line, and does not generate pyc files.
+- Updated Windows CI to run the same source-only Python syntax check, preventing the Python 3.11 build interpreter from parsing Python 3.13 standard-library sources.
+- Kept the bundled training runtime intact; its version, pip and startup are validated using that runtime itself rather than compileall from the older project venv.
+- No model, dataset, LoRA/checkpoint, user-selected data root, worker resource mapping or training functionality was removed.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R2 — repair pass for Build 115 R1 regressions, managed training runtime and safe release publishing
+
+- Restored BUILD_TEST.bat and the ASCII startup-diagnostic recovery launchers as developer-only files; they are not included in the user installer.
+- Restored the npm dependency-tree integrity check and kept native stderr handling based on process exit codes.
+- Updated obsolete test contracts for the current Worker resource layout, build identity, Python lock resolver and managed Native Trainer behavior.
+- Kept the installed Native LoRA Trainer on the app-bundled Python runtime and selected data workspace; a sibling training_env is not required for end-user training.
+- Added a dedicated release finalizer that verifies the staged Setup hash, atomically replaces the canonical installer, writes SHA256SUMS.txt and only then allows generated build-cache cleanup.
+- Retained the persisted light-blue theme, the dark theme and the 15-language interface.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R1 — managed training runtime, accurate Worker packaging checks and a cleaner developer source tree
+
+- Corrected the Worker resource contract gate and checks the actual nested resource mapping and build/verification/bundle order.
+- Kept startup diagnostic launchers as developer-only recovery tools for failures that prevent the application window from opening; they are not installed or shipped.
+- Removed the sibling training_env from Release/Test build interpreter discovery; build tooling uses the project-local .venv or a normal Python installation.
+- Prepared the Native LoRA Trainer to use an ASKOZERO-managed Python runtime and package directory under the selected data workspace, without a manually maintained training_env.
+- Added a persistent light-blue theme option in About while retaining the existing dark-emerald theme and the 15-language interface.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 114 R1 — a polished single-file Windows installer and safer storage boundaries
+
+- Creates one branded Windows x64 installer named ASKOZEROAIHub_Setup.exe; the standard user download contains no Portable ZIP or duplicate standalone application EXE.
+- Styles the NSIS wizard with the existing ASKOZERO AZ mark and restrained dark/green artwork matching the desktop application.
+- Shows the normal Welcome, short agreement, install-folder selection, progress and finish pages; the installation folder remains editable by the user.
+- Selects the installer language from the Windows locale without showing a separate language picker, with a broad set of NSIS languages and localized Russian, Swedish and English setup diagnostics.
+- Embeds the small Microsoft WebView2 bootstrapper and runs it silently only if the required WebView2 runtime is missing or below the minimum supported version; an internet connection is needed only for that repair path.
+- Adds numbered AZI-SETUP error messages and writes a concise diagnostic log to the Windows temporary directory when mandatory Worker resources or a safe install path are missing.
+- Protects user files: install is rejected if the target is the selected ASKOZERO_DATA folder, uninstall always preserves AppData and the separately selected user data root, and the app refuses data-root choices that overlap its install directory.
+- Keeps the full application feature set and bundles the frozen local Worker with its Native LoRA Trainer, compute backend registry, adapter helper and icon; Rust, Cargo, Node.js, Python, MSVC and NSIS remain build-time tools only.
+- Updates version labels, README, changelog, build instructions and GitHub release notes from release_manifest.json; GitHub Actions can create a direct-download pre-release after the Windows Setup smoke-test passes.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 113 R1 — deterministic Worker installation and a single verified Setup
+
+- Maps the PyInstaller onedir Worker directory explicitly to resources/python-runtime/az_worker so the NSIS installer and Rust runtime resolver use the same path.
+- Adds NSIS checks for both supported Worker layouts, plus mandatory Native LoRA Trainer, compute backend registry, LoRA adapter utility and branded icon resources.
+- Adds an isolated Windows smoke test that silently installs the exact generated Setup, validates installed files and runs the installed Worker protocol/capability probe before release publication.
+- Publishes exactly one canonical Windows x64 Setup executable and SHA256SUMS.txt under release/windows-x64; it no longer creates a portable ZIP, a second standalone application EXE, or duplicate root-level installers.
+- Generates README release highlights, changelog entry, About/version labels, Tauri/package versions and GitHub Release body from release_manifest.json.
+- After the installed-package smoke test passes, removes Cargo target build caches, generated frontend dist, PyInstaller build trees and the temporary frozen Worker bundle while preserving source, node_modules, the project virtual environment, external training_env and all user data.
+- Keeps the full application feature set and runtime dependency set; no model, engine adapter, Media Studio, Training Manager, LoRA, Runtime QA or localization capability is intentionally removed.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 112 — storage worker fix and compact Release packaging
+
+- Fixed the `previous_root` ownership conflict in pending storage migration. The worker now owns a clone for migration/retry callbacks while the caller retains its value for the thread-spawn failure path.
+- Removed duplicate Python runtime source copies from Tauri and Portable resource staging. The frozen Worker remains the single packaged copy of its runtime modules; the LoRA adapter tool remains external because Rust executes it through the selected Python interpreter.
+- Kept physical `native_lora_trainer.py` and `compute_backends.py` in the frozen Worker data directory because the native trainer is executed by a separate user-selected Python process.
+- Added a size-oriented Rust Release profile using `opt-level = "s"`, thin LTO, one codegen unit and symbol stripping.
+- Removed temporary PyInstaller build trees after Worker verification and the large Rust `target/debug` tree after successful Rust tests. `target/release`, the actual `python/runtime_bundle`, source and user data remain untouched.
+- Added NSIS checks for the Worker executable, Native LoRA Trainer, compute backend registry, LoRA adapter helper and branded icon; missing resources now produce specific installer errors.
+- Build/test scripts remain developer source tools and are not included in the installed application resources. No app feature area was intentionally removed.
+- Windows PowerShell/MSVC/PyInstaller/NSIS installation and installed-size verification remain required on Windows.
+
+## Development Build 111 R5 — Windows PowerShell Rustup stderr handling
+
+- Fixed a Windows PowerShell 5.1 build interruption while probing `rustup --version`: rustup's normal informational stderr banner was being promoted to a terminating `NativeCommandError` by the release script's global `ErrorActionPreference = Stop`.
+- Cargo/Rustup version probes now temporarily capture native stderr under `Continue`, restore the prior preference in `finally`, and decide success solely from the process exit code.
+- Added a regression contract for the Rustup stderr-handling path. No Rust installation, machine/user PATH, CARGO_HOME, RUSTUP_HOME or user data is modified.
+
+## Development Build 111 R2 — automatic Rust/Cargo discovery
+
+- BUILD_TEST and BUILD_RELEASE now locate an existing Rust/Cargo installation without requiring manual CARGO_HOME, RUSTUP_HOME or PATH commands.
+- Discovery checks process/user/machine environment values, registered Windows environment values, PATH, the user Rustup locations and standard .cargo/.rustup roots on fixed local drives.
+- The lock-file helper receives the already-resolved cargo.exe and Rustup home as explicit arguments, avoiding dependence on environment propagation into nested PowerShell processes.
+- Build-time environment changes remain process-local; ASKOZERO does not install, move or permanently reconfigure Rust.
+- Added regression coverage for automatic Rust discovery, explicit helper handoff and Build 111 Rust compilation fixes.
+
+## Build 111 — Explicit user-selected storage
+
+- Removed automatic active data-root selection from the executable volume, C:, AppData or LocalAppData.
+- First launch uses a native Windows folder picker before creating the main WebView window.
+- Tauri app config/data/localData (including WebView2 profile)/cache/log paths are redirected below the explicitly selected root.
+- TEMP, TMP and TMPDIR are redirected to the selected root before Worker and child-process startup.
+- Common Hugging Face, Transformers, PyTorch/TorchInductor, Torch Extensions, Triton, Numba, CuPy, CUDA, Sentence Transformers, Python bytecode, Matplotlib, Ultralytics, XDG, pip and uv cache/config paths are redirected below the selected root.
+- Missing or unwritable selected drives trigger a folder prompt; no fallback is performed.
+- Migration imports old roots read-only, preserves differing files under `migration_conflicts`, and never deletes source files.
+- Settings root changes are staged and completed after restart, so the old WebView2 profile is closed before migration.
+
+## Retained Build 110 R1 behavior
+
+- Windows icon-resource parity across NSIS, standalone and Portable outputs.
+- Process-tree cancellation for Worker and `sd-cli.exe`.
+- Media Studio batch count `Сгенерировано N из X` and bounded 0–100% progress; quantity 1–20.
+- Provider-neutral CLI audio adapter and WAV/ASR diagnostics.
+
+See ADR-0114.
+
 ## Development Build 110 R1 — Windows runtime ICO path correction
 
 - Corrected the Windows runtime lookup: Tauri 2.13.1 `resource_dir()` resolves to the directory containing the main executable, while bundled resources are installed in its `resources` child. The previous loader incorrectly searched `<exe_dir>\icons`; it now resolves `<exe_dir>\resources\icons\ASKOZERO.ico`.
@@ -94,7 +298,7 @@
 - Replaced the training-only Live Workspace log with the existing shared Activity Journal in both the embedded dock and detached monitor. Added matching All, Training, Images, Video, Network/Servers, Voice/Audio and Errors filters plus search.
 - Kept the existing system-wide CPU/RAM/GPU/VRAM metrics and training status. The monitor does not claim per-process CPU/GPU attribution and does not add a duplicate monitoring worker.
 - Added click-to-open image and video previews in a large in-app viewer. Missing image thumbnails retry the existing bounded preview command; video controls are available inside the viewer. Escape and backdrop close the viewer.
-- Added DXGI, monitor journal, media viewer and 15-locale regression contracts plus ADR-0101. Windows PowerShell/DXGI COM, Cargo/MSVC, Tauri packaging and target RX 580 acceptance remain required; see `docs/BUILD_100_VERIFICATION.md`.
+- Added DXGI, monitor journal, media viewer and 15-locale regression contracts plus ADR-0101. Windows PowerShell/DXGI COM, Cargo/MSVC, Tauri packaging and target RX 580 acceptance remain required.
 
 ## Development Build 99 R2 — VRAM-aware image generation
 
@@ -112,7 +316,7 @@
 - Restored SD 1.5 `.safetensors` files to automatic model discovery; retained `.safetensors`, `.gguf`, and `.ckpt` support, deterministic candidate ordering and incomplete-download filtering.
 - Added focused regression tests and ADR-0099. Existing Tauri commands, saved settings format, Worker IPC and Build 98 product behavior are unchanged.
 - Added a safe first-run build preflight that archives a leftover root-level Build 98 update guide after in-place extraction. Identical duplicates are removed only when the archived copy is byte-for-byte identical; differing copies are preserved under a separate archive name.
-- Windows Build Test, full package checks and real Media Studio generation on the target device remain required; see `docs/BUILD_99_VERIFICATION.md`.
+- Windows Build Test, full package checks and real Media Studio generation on the target device remain required.
 
 ## Development Build 98 — ASKO PROTECTOR, storage refresh and Media Studio polish
 
@@ -124,7 +328,7 @@
 - Added a last-successful-refresh indicator and manual refresh action to Storage views.
 - Added a decorative Media Studio stage preview with mode, output dimensions/frame details and engine label; no generation workflow behavior changed.
 - Removed a duplicated Build 98 CSS block. No unverified source/runtime files were deleted.
-- Full Windows build and acceptance remain required; see `docs/BUILD_98_VERIFICATION.md`.
+- Full Windows build and acceptance remain required.
 
 ## Development Build 97 — Live Workspace adaptive layout hardening
 
@@ -147,7 +351,7 @@ Source-level responsive contracts and automated project tests are added. Full Vi
 - Added hardware-aware VRAM free-memory reserve and RAM budget recommendations for image generation. Recommendations use actual inventory/telemetry, avoid aggregating unidentified GPUs, and leave GPU budgeting automatic when capacity is unknown.
 - Added capability-gated RAM limit forwarding and conservative VAE tiling / CLIP/VAE CPU-placement suggestions for low/unknown VRAM. Suggestions apply only on user request.
 - Clarified that video workflow GPU/RAM resources are controlled by the configured workflow server/engine, not by local image-runtime settings.
-- Added 15-locale label coverage, Media Studio contract tests and ADR-0100. See `docs/BUILD_99_VERIFICATION.md` for checks and target-Windows acceptance still required.
+- Added 15-locale label coverage, Media Studio contract tests and ADR-0100. 
 
 
 ## Development Build 100 R2 — GPU budget semantics correction
@@ -200,3 +404,35 @@ Source-level responsive contracts and automated project tests are added. Full Vi
 - Adds ADR-0108 for provider-neutral ASR/TTS/speech-to-speech/audio-generation adapter architecture. Only the generic local CLI adapter is implemented; Python-module, HTTP API and ONNX-native adapters remain future work.
 - Windows icon loading now tries named and conventional numeric embedded group-icon resources, assigns and verifies per-window and window-class large/small icons, and reapplies on focus.
 - Legacy serialized voice fields and user configuration remain compatible.
+
+
+## Development Build 111 — strict user-controlled storage
+
+- No implicit default data drive. The main WebView is not created until a user
+  explicitly selects and confirms a writable data folder using a native picker.
+- Tauri config/data/WebView2 profile/cache/log directories and child-process temp
+  plus common AI model/package caches are redirected under that selected root.
+- Existing data on legacy executable/system/AppData locations is imported read-only
+  only after a destination is explicitly selected. Conflicting files are retained
+  under `migration_conflicts`; sources are not deleted or overwritten.
+- Legacy default Workspace paths are rebased to the new selected root; custom user
+  Workspace paths remain untouched.
+- If the selected volume is unavailable or migration fails, ASKOZERO asks for a
+  new selection and does not create a C: fallback.
+- The NSIS Setup installation folder and first-run data folder are separate user
+  choices. Shared Windows runtimes and independently managed external services
+  remain governed by Windows/vendor settings.
+
+
+## Development Build 111 R4 — Rust discovery empty-list handling
+
+- PowerShell Rust path collection now explicitly accepts empty candidate lists while assembling discovery candidates.
+- Prevents Windows PowerShell 5.1 parameter-binding failure when PATH, CARGO_HOME, or an optional candidate source is empty; discovery continues through the remaining sources.
+- Adds a regression contract asserting that the shared resolver permits empty collections.
+- No application runtime, user data, model, or Windows environment settings are changed by this correction.
+
+## Development Build 111 R1 — Windows Rust/Cargo build fixes
+
+- Adds shared Cargo/Rustup discovery for the project-drive Rust installation (including D:\.cargo and D:\.rustup), and restores its PATH after Visual Studio environment initialization.
+- Makes Cargo.lock synchronization use the resolved Cargo executable directly.
+- Fixes Build 111 Rust compiler errors involving `Cow<str>` path conversion, a moved `PathBuf` in `set_data_root`, and the missing `DialogExt` trait import.

@@ -259,10 +259,11 @@ pub fn worker_script(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// Return all supported locations for the bundled Release Worker.
 ///
-/// Tauri's resource_dir normally points at the resources directory, but portable
-/// layouts and manually staged app folders can resolve it to the executable/root
-/// directory. The Release packager writes resources under `<exe-dir>\resources`,
-/// so both forms must be accepted. Never fall back to a system Python in Release.
+/// On Windows Tauri's resource_dir() resolves to the directory containing the main
+/// executable. NSIS installs each bundle.resources target directly below $INSTDIR,
+/// so the canonical Worker path is `<exe-dir>\python-runtime\az_worker`. The
+/// `resources/` variants remain read-only compatibility fallbacks for older manual
+/// portable layouts; new Setup packages never use them. Never fall back to a system Python in Release.
 fn release_worker_candidates(resource_dir: &Path, executable_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut bases = vec![resource_dir.to_path_buf()];
     if let Some(parent) = resource_dir.parent() {

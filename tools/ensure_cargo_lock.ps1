@@ -1,9 +1,31 @@
 ﻿[CmdletBinding()]
-param()
+param(
+    [string]$CargoPath = '',
+    [string]$CargoHome = '',
+    [string]$RustupHome = ''
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 $Root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'resolve_rust_toolchain.ps1')
+
+if (-not [string]::IsNullOrWhiteSpace($CargoPath)) {
+    # The parent build script passes the already-resolved executable paths
+    # explicitly. This avoids depending on child-process PATH inheritance.
+    if (-not (Test-Path -LiteralPath $CargoPath -PathType Leaf)) {
+        throw ('Переданный сборщиком Cargo не найден: ' + $CargoPath)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CargoHome)) { $env:CARGO_HOME = $CargoHome }
+    if (-not [string]::IsNullOrWhiteSpace($RustupHome)) { $env:RUSTUP_HOME = $RustupHome }
+    $cargoBin = Split-Path -Parent $CargoPath
+    $env:Path = $cargoBin + ';' + $env:Path
+    $rustToolchain = [pscustomobject]@{ CargoPath = (Resolve-Path -LiteralPath $CargoPath).Path }
+} else {
+    # Standalone/manual invocation remains self-contained and auto-discovers Rust.
+    $rustToolchain = Initialize-RustToolchain -ProjectRoot $Root
+}
+
 Set-Location -LiteralPath $Root
 
 $manifest = 'src-tauri\Cargo.toml'
@@ -15,7 +37,7 @@ function Invoke-CargoMetadata([string[]]$Arguments, [string]$Label) {
     $code = 1
     try {
         $ErrorActionPreference = 'Continue'
-        & cargo.exe @Arguments 2>&1 | ForEach-Object {
+        & $rustToolchain.CargoPath @Arguments 2>&1 | ForEach-Object {
             $line = [string]$_
             # `cargo metadata` emits one very large JSON line on success. Keep
             # diagnostics visible without flooding the build console with JSON.
@@ -34,8 +56,8 @@ function Invoke-CargoMetadata([string[]]$Arguments, [string]$Label) {
     return [int]$code
 }
 
-if (-not (Get-Command 'cargo.exe' -ErrorAction SilentlyContinue)) {
-    throw 'Не найден cargo.exe. Установите Rust stable через rustup и повторите сборку.'
+if (-not (Test-Path -LiteralPath $rustToolchain.CargoPath -PathType Leaf)) {
+    throw ('Не найден исполняемый Cargo: ' + $rustToolchain.CargoPath)
 }
 if (-not (Test-Path -LiteralPath (Join-Path $Root $manifest) -PathType Leaf)) {
     throw ('Не найден манифест Cargo: ' + $manifest)
