@@ -45,8 +45,9 @@ class ReleaseWorkerVerifierTests(unittest.TestCase):
             "methodChoices": ["LoRA"],
             "optimizerChoices": ["AdamW"],
             "engine": {
+                "id": "asko-native-lora-v1",
                 "kind": "native",
-                "name": "ASKOZERO Native Trainer",
+                "name": "ASKOZERO Built-in Training Engine",
                 "trainerAvailable": trainer_available,
             },
         })
@@ -65,6 +66,35 @@ class ReleaseWorkerVerifierTests(unittest.TestCase):
             self.assertTrue(run.call_args.kwargs["env"]["ASKOZERO_REQUEST_ID"])
             self.assertTrue(trainer.is_file())
 
+
+    def test_verifier_uses_stable_native_engine_id_not_display_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            worker, _, python = self._layout(Path(temp))
+
+            def current_registry_payload(*args, **kwargs):
+                payload = json.loads(self._payload())
+                payload["requestId"] = kwargs["env"]["ASKOZERO_REQUEST_ID"]
+                # This is the exact current TrainingEngineRegistry display name.
+                payload["engine"]["name"] = "ASKOZERO Built-in Training Engine"
+                payload["engine"]["id"] = "asko-native-lora-v1"
+                return subprocess.CompletedProcess(args=args[0], returncode=0, stdout=json.dumps(payload), stderr="")
+
+            with patch.object(verifier.subprocess, "run", side_effect=current_registry_payload):
+                verifier.verify(worker, python)
+
+    def test_verifier_rejects_unknown_native_engine_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            worker, _, python = self._layout(Path(temp))
+
+            def unknown_engine(*args, **kwargs):
+                payload = json.loads(self._payload())
+                payload["requestId"] = kwargs["env"]["ASKOZERO_REQUEST_ID"]
+                payload["engine"]["id"] = "some-other-engine"
+                return subprocess.CompletedProcess(args=args[0], returncode=0, stdout=json.dumps(payload), stderr="")
+
+            with patch.object(verifier.subprocess, "run", side_effect=unknown_engine):
+                with self.assertRaisesRegex(RuntimeError, "expected id=asko-native-lora-v1"):
+                    verifier.verify(worker, python)
 
     def test_verifier_rejects_missing_compute_backend_registry(self):
         with tempfile.TemporaryDirectory() as temp:

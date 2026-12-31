@@ -193,9 +193,9 @@ class LocalizationContractTests(unittest.TestCase):
               
             "voiceTtsEngineDescription", "voiceTtsGenerating", "voiceTtsSpeak",
             "voiceTtsPlaybackNotice", "voiceAssistantInstructions", "voiceRecordingDuration",
-            "voiceAssistantProcessing", "voiceChatModelActive", "voiceConnectedAdapter",
-            "voiceConfigureBelow", "voiceCurrentAdapter", "voiceWorkflowServerFolder",
-            "voiceComfyAdapterNote", "voiceEndpointLabel", "voiceApiKeyEnvironmentLabel",
+            "voiceAssistantProcessing", "voiceChatModelActive", 
+            
+            "voiceComfyAdapterNote", "voiceApiKeyEnvironmentLabel",
             "voiceAudioWorkflowLabel", "voiceAudioWorkflowPlaceholder", "voiceOutputFolderLabel",
             "voiceOutputFolderPlaceholder", "voiceSending", "voiceWorkflowInputHelp",
             "voiceWorkflowOutputHelp", "voiceModelsFolderOpenFailed", "voiceAudioFolderOpenFailed",
@@ -318,7 +318,7 @@ class LocalizationContractTests(unittest.TestCase):
         used = set(re.findall(r"\bui\.([A-Za-z][A-Za-z0-9]*)", app))
         self.assertTrue(used)
         self.assertEqual(used, declared, f"unused UI translations: {sorted(declared - used)}; unknown references: {sorted(used - declared)}")
-        for key in ("chatTitle", "chatSubtitle", "chatPlaceholder", "modelHubTitle", "hardware", "storage", "trainingTitle", "createMusic", "voiceAssistantPrivacy", "musicWorkflowRequirement", "externalConnectionNotice", "promptLabel", "runtimeModelSize", "runtimeCapacityNotice", "browserPreviewUploadUnsupported", "modelAssessmentCompleted", "modelAssessmentDesktopOnly", "cacheClearConfirmTitle", "cacheClearConfirmBody", "voiceTtsSampleText", "contextSummaryInstruction", "finalSynthesisHeading", "waitForCurrentRequest"):
+        for key in ("chatTitle", "chatSubtitle", "chatPlaceholder", "modelHubTitle", "hardware", "storage", "trainingTitle", "createMusic", "voiceAssistantPrivacy", "audioTaskTypeLabel", "audioBaseModelTaskNote", "externalConnectionNotice", "promptLabel", "runtimeModelSize", "runtimeCapacityNotice", "browserPreviewUploadUnsupported", "modelAssessmentCompleted", "modelAssessmentDesktopOnly", "cacheClearConfirmTitle", "cacheClearConfirmBody", "voiceTtsSampleText", "contextSummaryInstruction", "finalSynthesisHeading", "waitForCurrentRequest"):
             self.assertIn(f"ui.{key}", app)
         self.assertNotIn('title={thread.title}><span className="history-bullet"/>{thread.title}', app)
         self.assertIn('ui.importedConversationTitle', app)

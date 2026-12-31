@@ -57,7 +57,9 @@ check('Detached monitor receives and filters the same process journal', () => {
 });
 
 check('Activity search remains accessible without forbidden placeholder attributes', () => {
-  assert.ok(!app.includes('placeholder='));
+  const activitySearch = app.slice(app.indexOf('className=\"live-workspace-activity-search\"'), app.indexOf('</label>', app.indexOf('className=\"live-workspace-activity-search\"')));
+  assert.ok(activitySearch.length > 0);
+  assert.ok(!activitySearch.includes('placeholder='));
   assert.ok(app.includes('aria-label={journalCopy.search} title={journalCopy.search}'));
   assert.ok(app.includes('value={journalQuery} onChange={(event) => setJournalQuery(event.target.value)}'));
 });

@@ -1,4 +1,210 @@
-# ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R10
+# ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R27
+
+## Development Build 115 R27 — Light Blue contrast, theme selection and chat scroll restoration
+
+- Fixed the Light Blue theme picker so only the active theme shows a filled checkmark; the previous CSS override incorrectly painted both indicators as selected even though the React state was correct.
+- Raised Light Blue contrast: darker secondary text, clearer card/control borders, more distinct surfaces and stronger FAQ outlines. Dark Emerald appearance is unchanged.
+- Chat now remembers the scroll offset and bottom-follow state per conversation. Returning to Chat restores the previous reading position instead of starting at the top; conversations last viewed at the bottom continue following new messages.
+- Added UI source-contract tests for theme indicator styling, FAQ contrast and per-conversation chat scroll restoration. No new runtime dependencies, model weights, engines, configuration migrations or user-data changes.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R26 — Windows Rust compile fix for the local audio runtime
+
+- Fixed Rust E0283 type inference in the managed ACE-Step ready event by passing the string literal directly to record_event instead of calling ambiguous .into().
+- Scoped validate_cache_directory test import with cfg(unix), since its only direct unit-test use is inside a Unix-only symlink test; Windows builds no longer emit the unused-import warning.
+- Added a regression contract for the readiness event argument and platform-gated test import. Runtime behavior, ACE-Step lifecycle, Audio Studio UI, themes, model configuration and saved user data are unchanged from R25.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R25 — Local ACE-Step Audio Studio and Light Blue control refinement
+
+- Added a direct local ACE-Step 1.5 Audio Studio adapter while preserving the existing ComfyUI/API workflow provider. The provider is opt-in and does not change existing saved workflow settings.
+- Added managed local ACE-Step API lifecycle: use the Python interpreter from the separately installed engine environment, launch only the explicitly selected local engine, check API health, retain a bounded log, and stop/restart only the process owned by ASKOZERO. External API servers are never stopped.
+- Validate the local ACE-Step DiT checkpoint directory, VAE checkpoint directory and optional 5Hz LM directory before managed startup. Offline environment flags prevent implicit model downloads; missing local weights produce an explicit setup error.
+- Audio Studio now exposes ACE-Step text-to-music, cover/style transfer, repaint, lego/add-track, extract and complete operations with local source/reference audio pickers, track options, duration, BPM, steps, format and repaint/cover controls. Base-only operations are identified in the UI.
+- Integrated the managed ACE-Step process with the shared local-GPU coordination path. Chat, summarization, deep synthesis and local model verification suspend only ASKOZERO-owned audio/LLM servers when required; remote audio workflows remain independent.
+- Refined Light Blue native checkboxes, help-dot outlines, card borders and status/compatibility pills so the light theme has consistent control boundaries and contrast. Dark Emerald styling and persisted theme identifiers remain unchanged.
+- Externalized new Audio Studio copy across all 15 supported locales and removed obsolete UI catalog keys. No engine binaries, model weights, training weights or heavy ML packages were added to the application.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R24 — TypeScript compute-device metadata compatibility
+
+- Introduced a shared TrainingEnvironmentDevice type for both legacy cudaDevices and generic acceleratorDevices reports. Device memory, backendId and deviceApi are optional where older or partial runtime payloads may omit them.
+- Fixed TS2339 errors in training device selection and labels without unsafe casts, non-null assertions, runtime payload changes or changes to backend-selection behavior.
+- Kept the legacy CUDA report compatible: when backendId is absent, existing torchBackend fallback logic continues to identify the active PyTorch backend.
+- Added a regression contract that protects the shared device type and verifies both environment declarations use it.
+- No runtime dependencies, model formats, engine behavior, persisted settings, user data or release resources were changed.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R23 — Universal runtime capability evidence and adaptive execution foundations
+
+- Added a dependency-free Runtime Intelligence layer that inspects the exact selected engine help/runtime output for supported backend selection, device selection/enumeration, CPU offload, memory budgets, parameter placement, VAE tiling and multi-device options. Unsupported flags are never injected merely because another engine supports them.
+- Expanded the shared compute-backend registry with PyTorch XPU and added concrete torch.xpu enumeration, device validation, device naming, seeding and per-process memory budgeting where the selected PyTorch build exposes those APIs. CUDA and ROCm/HIP remain distinguished through runtime metadata; CPU remains a first-class fallback.
+- Improved automatic PyTorch device choice: an explicitly runtime-reported discrete adapter is preferred over an explicitly reported integrated adapter; absent that evidence, runtime enumeration is preserved. Capacity is only a fit-oriented tie-breaker, not a performance score, and device memory pools are never combined.
+- Extended local-versus-remote task coordination. Loopback video/audio workflow servers share the local GPU gate and may unload only ASKOZERO-owned auto-start llama-server processes; remote workflow tasks bypass the local GPU gate because execution and memory belong to the remote server.
+- Image generation now retries a positively identified GPU-memory failure at the original requested dimensions using CPU offload only when the selected engine advertises that exact option. Resolution reduction is a later, reported fallback; unrelated engine failures are not mislabeled as VRAM errors.
+- Expanded the scoped Light Blue theme pass across chat welcome/suggestions, runtime assessment, video inputs, controls, diagnostics, live workspace, notifications and secondary panels. Dark Emerald and internal theme identifiers are preserved; Russian display names remain “Темная тема” and “Светлая тема”.
+- Added a universal runtime architecture note documenting evidence rules, engine ownership, server-managed video placement, known limits and future requirements for safe per-device concurrency. No new runtime dependencies, background services, driver installers, model migrations or user-data migrations were added.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R22 — Native command panic-boundary and cancellation cleanup correction
+
+- Fixed the Release test failure in test_primary_generation_actions_are_protected_from_rust_unwinds: chat_stream and deep_synthesis now keep GPU-gate waiting, cancellation handling and model execution inside protect_native_command.
+- Removed early cancellation-branch unregister calls; both commands now use one cleanup path after the protected operation, so cancellation while waiting for the GPU permit cannot bypass the panic boundary or leave stale request registrations.
+- Kept the R21 Runtime Coordinator behavior: remote/API chat and local CPU-only requests remain concurrent; local GPU-bound requests use the shared gate; only ASKOZERO-managed auto-start llama-server processes may be unloaded for image generation.
+- Preserved Qwen-Image-2.1 component mapping: --diffusion-model for the main GGUF, --llm for Qwen3-VL and --vae for the matching VAE. Vision projector remains optional and is only needed for reference-image editing.
+- Preserved the R21 Light theme refinements and Russian appearance names “Темная тема” and “Светлая тема”; internal theme identifiers and stored preferences remain unchanged.
+- No runtime dependencies, background services, separate scheduler processes or model/data migrations were added.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R21 — Lightweight runtime coordination, Qwen Image 2.1 integration and Light theme refinement
+
+- Added a compact Runtime Coordinator that serializes only local GPU-bound chat and image work, leaves remote/API and CPU-only requests concurrent, and remains event-driven without a resident service or new runtime dependency.
+- Before a heavy image task, temporarily unloads only ASKOZERO-managed local llama-server processes that are configured for automatic restart; external servers and user-stopped processes are never terminated, and the managed server can start again on the next local chat request.
+- Fixed Qwen-Image-2.1 command construction: the main GGUF is passed as --diffusion-model, Qwen3-VL is passed as --llm, and the matching VAE is passed as --vae. Missing components are reported before engine launch; CPU offload is enabled only when the selected sd-cli binary advertises support.
+- Refined the Light theme across shared panels, form controls, buttons, status areas, Media Studio, training, voice tools, model catalogue and journal while keeping intentional dark media/log canvases and the Dark theme unchanged.
+- Renamed the two appearance choices to “Темная тема” and “Светлая тема” in Russian and localized equivalents in the other supported interface languages; internal theme IDs and saved preferences remain compatible.
+- Added regression coverage for Qwen component discovery and CLI mapping, local/remote/CPU GPU scheduling rules, cancellation-aware local chat waiting and Light theme scope.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R20 — Complete Media Studio resource panel styling in Light Blue
+
+- Completed the Light Blue palette for the Media Studio “Memory & performance” panel, including hardware details, labels, numeric values, helper text, recommendation divider, icon, action button and input control.
+- Kept the panel’s layout, resource calculations, recommendations, slider values and settings behavior unchanged.
+- Scoped the new styling only to data-theme="light-blue"; Dark Emerald retains its existing appearance.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R19 — Fix full-size generated image viewing and use the embedded EXE icon for Windows Shell
+
+- Generated image previews always fetch the original output file for the viewer; the viewer is rendered through a document.body portal, fills the available screen and preserves aspect ratio without clipping.
+- Windows native large/small HICONs and Shell RelaunchIconResource are now extracted/referenced from the running application EXE PE icon resource, the same source Windows Task Manager already displays correctly.
+- NSIS Start Menu, Desktop and existing taskbar shortcuts now use the main EXE itself as their icon source and notify Explorer after updating the shortcut.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R18 — Fix monitor hardware labels, section typography and Windows taskbar identity
+
+- Changed the light-theme hardware inventory labels, adapter details and detected-tools notes from inherited emerald text to high-contrast AZ blue-gray colors.
+- Section eyebrow labels now use the same readable Segoe UI typography as Chat, without forced uppercase styling; Russian Audio, FAQ, Activity Log and About labels use natural case.
+- Windows Shell identity now sets RelaunchCommand and RelaunchDisplayNameResource together with the branded icon and AppUserModelID. The installer refreshes only an existing ASKOZERO taskbar pin and notifies Explorer, without touching unrelated pinned applications.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R17 — Fix the frozen Worker Native Trainer release verification contract
+
+- Fixed a release-verification mismatch: the Worker reports the current display name ASKOZERO Built-in Training Engine, while the verifier previously required the obsolete ASKOZERO Native Trainer label.
+- The verifier now checks the stable engine ID asko-native-lora-v1, native engine kind, bundled trainer availability, physical trainer and compute-backend files, worker protocol correlation, method and optimizer contracts.
+- Added regression coverage for the current engine identity and for rejection of an unexpected native engine ID. The verification was not weakened and no runtime capability was removed.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R16 — Make controls, training language and Windows application identity consistent
+
+- Native select popups and their option lists now follow the selected appearance at document level, including the About language picker and top-bar connection/model selectors; Light Blue uses white surfaces, dark-blue text and AZ-blue selection accents.
+- Training UI wording is provider-neutral: user-facing method names describe adapter and quantized-adapter approaches without presenting a specific model vendor or method as the whole platform. Model and dataset paths remain user-selected.
+- The selected data root now stores model-library caches under generic cache/model-repositories paths rather than creating a vendor-branded Hugging Face directory. Existing data is not deleted or moved.
+- Chat branding, headings, random-topic action and composer attachments/microphone/tool controls have clear Light Blue styling; the Windows build explicitly embeds src-tauri/icons/icon.ico as the executable application icon.
+- Dark Emerald remains unchanged; backend method identifiers and adapter interoperability formats are retained internally so existing training and inference behavior is not broken.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R15 — Apply consistent AZ blue accents to monitoring, training and controls in Light Blue
+
+- Updated the in-app and detached monitor to use blue/indigo telemetry lines, progress meters, live markers and journal accents in Light Blue; removed inherited emerald decoration from neutral monitoring states.
+- Restyled Training Manager idle/off states, collection marker, heading icon, state icon and ready labels with AZ blue and blue-gray neutrals so idle does not look like success.
+- Replaced the legacy dark context usage meter surface with a bordered light panel, readable labels and blue/indigo progress track; warning and critical states retain distinct amber/red semantics.
+- Unified neutral form/select icons and native select surfaces with the AZ blue accent, and changed text selection highlight to saturated AZ blue.
+- Preserved Dark Emerald and all application behavior; this build changes presentation only and does not modify user files, models, datasets or runtime configuration.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R14 — Correct contrast and theme-specific surfaces across the application
+
+- Reworked the Light Blue palette with stronger blue-gray borders, darker readable secondary text, distinct panel layers and restrained indigo accents; the goal is the same clear component hierarchy as Dark Emerald, not a decorative redesign.
+- Fixed Media Studio image/video tabs, the task/output stage banner, engine configuration disclosure, preview frame and workflow information surfaces that retained hard-coded dark colors.
+- Separated chat code blocks from the conversation background with a clearly outlined cool-blue code surface, distinct toolbar and readable code text.
+- Restyled Model Hub provider icons, endpoint cards, model catalog results, metadata chips and catalog guidance for the Light Blue appearance.
+- Improved FAQ cards, Settings storage path and last-updated row, About panels, metadata dividers and status details so text and panel boundaries remain readable.
+- Renamed Voice Studio to Audio Studio in the navigation, page heading, related action copy and FAQ guidance across all 15 supported locales.
+- Preserved Dark Emerald colors and application functionality; no media pixels, model files, datasets, LoRA outputs, checkpoints or user data are changed.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R13 — Match the dark theme structure in Light Blue and finish training journal styling
+
+- Matched the Light Blue appearance to Dark Emerald’s component hierarchy: nested cards, panels, controls, dividers and selected states now have clearly visible blue-toned outlines instead of merging into flat white surfaces.
+- Restyled range sliders for WebView2 with defined tracks, visible borders and blue-to-muted-violet thumbs; progress bars and training loss panels now have explicit scale surfaces and stronger contrast.
+- Fixed the expandable Training live log, including its expanded overlay, so it uses the active light palette rather than the hard-coded near-black background.
+- Fixed the Training → Process Journal destination with light filter buttons, search control, table header, alternating rows, status labels and readable detail blocks.
+- Shortened the localized Training base-model folder label from “Local Hugging Face model folder” to “Local model folder”; the Russian label is now “Папка локальной модели”.
+- Kept Dark Emerald styling and all application workflows unchanged. No model files, datasets, LoRA outputs, checkpoints or user-selected data folders are touched.
+- Added regression checks for light-theme borders, range sliders, training log surfaces, process-journal controls and the localized base-model label.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R12 — Refine both themes, restore monitoring contrast and unify chat iconography
+
+- Rebuilt the in-app Live Workspace dock with theme-aware shell, metric cards, logs, search, filters, controls and dividers. The monitor no longer keeps a hard-coded near-black journal surface when Light Blue is selected.
+- Gave the detached monitoring window a complete independent palette for both Dark Emerald and Light Blue, including its body, metric cards, activity log, filter buttons, search field, status labels and focus treatment.
+- Added an explicit Tauri theme-change event between the main application and detached monitor. Local storage remains as a preference snapshot, while the event keeps independently hosted webviews synchronized immediately.
+- Replaced ambiguous chat-history bullets with consistent chat glyphs and changed message participant initials to line icons for the assistant and user. Both icons receive distinct, theme-aware surfaces and borders.
+- Strengthened the visual hierarchy in both themes with clearer panel outlines, page-heading dividers, message separators, selected navigation states, form-control borders and focus feedback. The original dark emerald identity and blue light-theme accent remain intact.
+- Kept generated image and video pixels untouched; theme styling is limited to interface chrome, framing, controls and metadata.
+- Added regression checks for the in-app monitor, detached monitor palettes and synchronization, chat iconography, and visual separation tokens in both themes.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
+
+## Development Build 115 R11 — Complete the Light Blue appearance and theme consistency across the app
+
+- Rebuilt the Light Blue theme as a full visual system with layered white and pale-blue surfaces, refined blue accents, clearer typography, consistent borders, focus states and elevation across Chat, Models, Media Studio, Training, Voice, Journal, Settings, Monitor and About.
+- Reworked About > Appearance into two accessible visual theme choices with compact live previews, selected-state feedback, keyboard focus treatment and localized names/descriptions for all 15 supported languages. The selection continues to persist in the existing application configuration.
+- Synchronized the selected appearance with the detached Live Workspace window using a small same-device preference snapshot; changes propagate while both windows are open.
+- Corrected light-theme contrast for helper copy, status labels, chips, inputs, tables, code blocks, training cards, hardware cards, discovery dialogs, generated-media metadata and empty states.
+- Kept generated image and video pixels unmodified. Image preview canvases remain deliberately neutral/dark for faithful media review while surrounding cards, labels and controls follow the selected light theme.
+- Added regression coverage for theme choice accessibility, localization, preference persistence, detached-window synchronization, key surface contrast tokens and the no-image-filter requirement.
+- The release builder silently installs the produced NSIS package into an isolated temporary directory and runs the frozen Worker from that installed location before publishing the installer.
+- The release output is a single canonical Setup executable plus its SHA-256 file. Portable ZIP, duplicate standalone app EXE and diagnostic launchers are not published or bundled.
+- Source, models, user datasets, LoRA/checkpoints, chat history and the separate user-selected data root are not removed or modified by release cleanup.
+- Windows MSVC/NSIS installer execution and target-PC runtime acceptance are verified by the Windows release pipeline, not by source-only checks.
 
 ## Development Build 115 R10 — Move GPU memory enumeration from PowerShell CodeDom to native DXGI
 

@@ -423,17 +423,27 @@ fn prepare_selected_runtime_directories(root: &Path) -> Result<(), String> {
     // and package caches under the same user-approved storage root rather
     // than silently using profile defaults such as C:\Users\...\.cache.
     let cache = root.join("cache");
+    let legacy_model_repositories = cache.join("huggingface");
+    // Reuse a pre-existing cache without moving or deleting it. Fresh profiles
+    // always use the provider-neutral directory name below.
+    let model_repositories = if legacy_model_repositories.is_dir() {
+        legacy_model_repositories
+    } else {
+        cache.join("model-repositories")
+    };
     let environment_directories = [
         ("TEMP", root.join("temp")),
         ("TMP", root.join("temp")),
         ("TMPDIR", root.join("temp")),
         ("XDG_CACHE_HOME", cache.clone()),
-        ("HF_HOME", cache.join("huggingface")),
-        ("HF_HUB_CACHE", cache.join("huggingface").join("hub")),
-        ("HUGGINGFACE_HUB_CACHE", cache.join("huggingface").join("hub")),
-        ("HF_DATASETS_CACHE", cache.join("huggingface").join("datasets")),
-        ("HF_MODULES_CACHE", cache.join("huggingface").join("modules")),
-        ("HF_ASSETS_CACHE", cache.join("huggingface").join("assets")),
+        // Third-party runtime variables keep their upstream names for compatibility,
+        // but all on-disk directories remain provider-neutral and user-owned.
+        ("HF_HOME", model_repositories.clone()),
+        ("HF_HUB_CACHE", model_repositories.join("hub")),
+        ("HUGGINGFACE_HUB_CACHE", model_repositories.join("hub")),
+        ("HF_DATASETS_CACHE", model_repositories.join("datasets")),
+        ("HF_MODULES_CACHE", model_repositories.join("modules")),
+        ("HF_ASSETS_CACHE", model_repositories.join("assets")),
         ("TRANSFORMERS_CACHE", cache.join("transformers")),
         ("DIFFUSERS_CACHE", cache.join("diffusers")),
         ("TORCH_HOME", cache.join("torch")),
@@ -2883,7 +2893,16 @@ async fn search_model_catalog(
         return Ok(Vec::new());
     }
     let bounded_limit = limit.unwrap_or(20).clamp(1, 100);
-    let cache_file = app_data_dir(&app)?.join("catalog").join("huggingface-models.json");
+    let catalog_dir = app_data_dir(&app)?.join("catalog");
+    let cache_file = catalog_dir.join("model-catalog.json");
+    if !cache_file.is_file() {
+        // Preserve the lightweight catalog cache from older versions without
+        // keeping a provider-specific filename in new data layouts.
+        let legacy_cache = catalog_dir.join("huggingface-models.json");
+        if legacy_cache.is_file() {
+            let _ = std::fs::copy(&legacy_cache, &cache_file);
+        }
+    }
     model_hub::search_public_model_catalog(&query, bounded_limit, &cache_file).await
 }
 
@@ -2995,6 +3014,14 @@ async fn summarize_chat(app: AppHandle, state: State<'_, AppState>, profile_id: 
     protect_native_command(async {
         let config = state.config.read().await.clone();
         let profile = model_hub::find_profile(&config.profiles, &profile_id)?.clone();
+        // Automatic summaries use the same local GPU coordinator as normal chat.
+        let needs_local_gpu = tasks::profile_uses_local_gpu(&profile);
+        let _gpu_guard = if needs_local_gpu {
+            Some(state.gpu_runtime_gate.clone().lock_owned().await)
+        } else { None };
+        if needs_local_gpu {
+            tasks::suspend_managed_audio_server_for_gpu_task(&app, &state).await?;
+        }
         tasks::ensure_profile_server(&app, &state, &profile).await?;
         chat::summarize_conversation(&config, &profile_id, &previous_summary, &messages).await
     }).await
@@ -3012,25 +3039,42 @@ async fn chat_stream(app: AppHandle, state: State<'_, AppState>, request: ChatRe
         let config = state.config.read().await.clone();
         let selected = model_hub::find_profile(&config.profiles, &request.profile_id)?.clone();
         let request_id = request.request_id.clone();
-        let cancel_rx = register_request_cancellation(&state, &request_id).await?;
+        let mut cancel_rx = register_request_cancellation(&state, &request_id).await?;
 
-        // Both managed-server preparation and streaming live inside the panic
-        // boundary. A server/helper failure is returned to the chat UI as a normal
-        // command error; it must never close the desktop shell.
+        // The entire operation, including waiting for the shared GPU permit,
+        // managed-server preparation, streaming and bounded OOM recovery, stays
+        // inside the panic boundary. Cancellation while queued is a normal result
+        // and still flows through the single cleanup path below.
         let result = protect_native_command(async {
-            tasks::ensure_profile_server(&app, &state, &selected).await?;
-            chat::stream_chat(app.clone(), config, request, cancel_rx).await
-        }).await;
-        // OOM auto-unload is intentionally limited to inference requests and
-        // only to a llama-server child owned by ASKOZERO. Training and external
-        // endpoints are never stopped by this recovery path.
-        if let Err(message) = &result {
-            if AppErrorCode::classify_message(message) == AppErrorCode::ResourceExhausted {
-                if let Err(unload_error) = tasks::unload_managed_profile_server_after_oom(&app, &state, &selected).await {
-                    eprintln!("[Inference OOM recovery] {unload_error}");
+            // Serialize only local GPU-bound chat with Media Studio generation.
+            // Remote chat and CPU-only local profiles remain fully concurrent.
+            let _gpu_guard = if tasks::profile_uses_local_gpu(&selected) {
+                Some(tokio::select! {
+                    _ = &mut cancel_rx => return Ok(false),
+                    guard = state.gpu_runtime_gate.clone().lock_owned() => guard,
+                })
+            } else { None };
+
+            let operation_result = async {
+                if tasks::profile_uses_local_gpu(&selected) {
+                    tasks::suspend_managed_audio_server_for_gpu_task(&app, &state).await?;
+                }
+                tasks::ensure_profile_server(&app, &state, &selected).await?;
+                chat::stream_chat(app.clone(), config, request, cancel_rx).await
+            }.await;
+
+            // OOM auto-unload is intentionally limited to inference requests and
+            // only to a llama-server child owned by ASKOZERO. Training and external
+            // endpoints are never stopped by this recovery path.
+            if let Err(message) = &operation_result {
+                if AppErrorCode::classify_message(message) == AppErrorCode::ResourceExhausted {
+                    if let Err(unload_error) = tasks::unload_managed_profile_server_after_oom(&app, &state, &selected).await {
+                        eprintln!("[Inference OOM recovery] {unload_error}");
+                    }
                 }
             }
-        }
+            operation_result
+        }).await;
         unregister_request_cancellation(&state, &request_id).await;
 
         let (level, status, message) = match &result {
@@ -3063,8 +3107,27 @@ async fn deep_synthesis(app: AppHandle, state: State<'_, AppState>, request: Syn
         if request.request_id.trim().is_empty() { return Err("Пустой идентификатор синтеза".into()); }
         let config = state.config.read().await.clone();
         let request_id = request.request_id.clone();
-        let cancel_rx = register_request_cancellation(&state, &request_id).await?;
+        let mut cancel_rx = register_request_cancellation(&state, &request_id).await?;
+        // Deep synthesis may call several local profiles and its final model. Hold
+        // one shared GPU permit for the whole operation so it cannot collide with
+        // Media Studio. Remote-only synthesis remains concurrent.
+        let needs_local_gpu = request.profile_ids.iter()
+            .chain(std::iter::once(&request.final_profile_id))
+            .chain(std::iter::once(&config.active_profile_id))
+            .filter_map(|id| model_hub::find_profile(&config.profiles, id).ok())
+            .any(tasks::profile_uses_local_gpu);
+        // Keep cancellation while queued and the synthesis operation inside the
+        // same unwind boundary; all exits then share the cleanup below.
         let result = protect_native_command(async {
+            let _gpu_guard = if needs_local_gpu {
+                Some(tokio::select! {
+                    _ = &mut cancel_rx => return Err("Запрос отменён".into()),
+                    guard = state.gpu_runtime_gate.clone().lock_owned() => guard,
+                })
+            } else { None };
+            if needs_local_gpu {
+                tasks::suspend_managed_audio_server_for_gpu_task(&app, &state).await?;
+            }
             chat::deep_synthesis(app.clone(), &state, config, request, cancel_rx).await
         }).await;
         unregister_request_cancellation(&state, &request_id).await;
@@ -3124,7 +3187,7 @@ async fn execute_lora_adapter_operation(
         resource_root.join("lora_adapter_tools.py")
     };
     if !script.is_file() {
-        return Err(command_error_with_detail(AppErrorCode::NotFound, &format!("Не найден инструмент экспорта LoRA: {}", script.display())));
+        return Err(command_error_with_detail(AppErrorCode::NotFound, &format!("Не найден инструмент экспорта адаптера модели: {}", script.display())));
     }
     let mut command = Command::new(&python);
     command.arg(&script).arg(operation)
@@ -3149,18 +3212,18 @@ async fn execute_lora_adapter_operation(
     }
     let output = tokio::time::timeout(Duration::from_secs(6 * 60 * 60), command.output())
         .await
-        .map_err(|_| command_error_with_detail(AppErrorCode::Timeout, "Операция с LoRA превысила допустимое время."))?
-        .map_err(|error| command_error_with_detail(AppErrorCode::ProcessFailed, &format!("Не удалось запустить Python-инструмент LoRA: {error}")))?;
+        .map_err(|_| command_error_with_detail(AppErrorCode::Timeout, "Операция с адаптером модели превысила допустимое время."))?
+        .map_err(|error| command_error_with_detail(AppErrorCode::ProcessFailed, &format!("Не удалось запустить инструмент адаптера модели: {error}")))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let detail = if !stderr.trim().is_empty() { stderr.trim() } else { stdout.trim() };
-        return Err(command_error_with_detail(AppErrorCode::ProcessFailed, &format!("Операция LoRA завершилась с кодом {:?}: {}", output.status.code(), detail.chars().take(5000).collect::<String>())));
+        return Err(command_error_with_detail(AppErrorCode::ProcessFailed, &format!("Операция с адаптером модели завершилась с кодом {:?}: {}", output.status.code(), detail.chars().take(5000).collect::<String>())));
     }
     let result = stdout.lines().rev()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .find(|value| value.get("type").and_then(Value::as_str) == Some("result"))
-        .ok_or_else(|| command_error_with_detail(AppErrorCode::CorruptData, "Python-инструмент LoRA не вернул структурированный результат."))?;
+        .ok_or_else(|| command_error_with_detail(AppErrorCode::CorruptData, "Инструмент адаптера модели не вернул структурированный результат."))?;
     Ok(result)
 }
 
@@ -3305,9 +3368,9 @@ const TRAINING_DEMO_SAMPLES: [(&str, &str); 128] = [
     ("Что такое размер пакета в обучении?", "Размер пакета показывает, сколько примеров обрабатывается вместе перед обновлением параметров. Больший пакет обычно требует больше памяти."),
     ("Для чего нужно накопление градиента?", "Накопление градиента объединяет вклад нескольких небольших пакетов перед обновлением весов. Это позволяет имитировать больший эффективный пакет без одновременного размещения всех примеров в памяти."),
     ("Как влияет слишком высокая скорость обучения?", "Слишком высокая скорость обучения может вызывать нестабильные скачки ошибки и мешать сходимости. Слишком низкая скорость замедляет обучение и может не дать заметного улучшения за ограниченное число эпох."),
-    ("Что такое LoRA?", "LoRA обучает небольшие дополнительные матрицы низкого ранга вместо изменения всех весов базовой модели. Это уменьшает число обучаемых параметров и размер результата."),
-    ("Чем адаптер LoRA отличается от базовой модели?", "Адаптер содержит только дополнительные обученные параметры. Для ответа обычно нужна совместимая базовая модель, к которой адаптер подключается при загрузке."),
-    ("Изменяет ли LoRA исходные файлы базовой модели?", "Обычный LoRA-процесс сохраняет адаптер отдельно и не должен перезаписывать файлы базовой модели. Исходная модель остаётся основой для последующей загрузки адаптера."),
+    ("Что такое адаптерное обучение?", "Адаптерное обучение добавляет к базовой модели компактный набор обучаемых параметров. Это позволяет создавать отдельный обученный вариант, не перезаписывая исходные веса модели."),
+    ("Чем адаптер отличается от базовой модели?", "Адаптер содержит только дополнительные обученные параметры. Для ответа обычно нужна совместимая базовая модель, к которой адаптер подключается при загрузке."),
+    ("Изменяет ли обучение адаптера исходные файлы базовой модели?", "Обучение сохраняет адаптер отдельно и не должно перезаписывать файлы базовой модели. Исходная модель остаётся основой для последующей загрузки адаптера."),
     ("Зачем сохранять контрольные точки обучения?", "Контрольные точки позволяют продолжить прерванный эксперимент и восстановить состояние оптимизатора и обучаемых параметров, если формат тренера это поддерживает."),
     ("Что показывает значение loss?", "Loss — численная оценка ошибки на выбранных примерах. В динамике она помогает наблюдать обучение, но сама по себе не доказывает, что ответы стали полезнее."),
     ("Для чего нужны контрольные точки градиентов?", "Gradient checkpointing сохраняет часть промежуточных данных и пересчитывает некоторые операции при обратном проходе. Это уменьшает расход памяти ценой дополнительного времени."),
@@ -3350,7 +3413,7 @@ const TRAINING_DEMO_SAMPLES: [(&str, &str); 128] = [
     ("Когда можно включать Flash Attention?", "Flash Attention можно включать только если конкретный движок, модель и устройство поддерживают эту функцию. Наличие одноимённого флага в интерфейсе не доказывает поддержку."),
     ("Что такое speculative decoding?", "Speculative decoding использует вспомогательную модель для предложения токенов, которые затем проверяет основная модель. Ускорение зависит от совместимости моделей и реализации движка."),
     ("Почему нельзя автоматически включать неподдерживаемые параметры запуска?", "Неподдерживаемые флаги могут вызвать отказ запуска или незаметно изменить поведение. Приложение должно проверять возможности движка и передавать только объявленные параметры."),
-    ("Как проверить, что адаптер LoRA подходит к базовой модели?", "Нужно проверить идентификатор или конфигурацию базовой модели, архитектуру, целевые слои и метаданные адаптера. Совпадение имени файла адаптера недостаточно."),
+    ("Как проверить совместимость адаптера с базовой моделью?", "Нужно проверить идентификатор или конфигурацию базовой модели, архитектуру, целевые слои и метаданные адаптера. Совпадение имени файла адаптера недостаточно."),
     ("Почему отчёт обучения нужно хранить рядом с адаптером?", "Отчёт связывает адаптер с исходной моделью, датасетом, настройками, метриками и временем запуска. Это помогает воспроизвести эксперимент и оценить происхождение результата."),
     ("Как отличить точное измерение VRAM от приблизительной оценки Windows?", "Точное значение должно поступать от драйвера или API вычислительного устройства. Значения WMI и CIM могут описывать объём адаптера, а не реально доступную память. Интерфейс должен указывать источник и степень надёжности каждого показателя."),
     ("Почему свободная оперативная память меняется во время работы приложения?", "Операционная система распределяет память между процессами и файловым кэшем. Поэтому доступный объём меняется при запуске моделей, открытии программ и чтении файлов. Для оценки запуска нужно использовать актуальный снимок, а не одно измерение."),
@@ -3366,7 +3429,7 @@ const TRAINING_DEMO_SAMPLES: [(&str, &str); 128] = [
     ("Почему полезно проверять дубли до обучения?", "Дубли могут сместить распределение данных и заставить модель многократно повторять один ответ. Проверка точных и близких повторов помогает обнаружить случайное копирование и снизить переобучение."),
     ("Чем валидационная ошибка отличается от обучающей?", "Обучающая ошибка измеряется на данных, которые обновляют параметры. Валидационная оценивает примеры, не участвовавшие в обновлении. Если первая снижается, а вторая растёт, это может указывать на переобучение."),
     ("Почему маленькая проверочная выборка даёт нестабильные метрики?", "На нескольких примерах один необычный ответ сильно меняет среднее значение ошибки. Поэтому маленькая выборка подходит для smoke-проверки пайплайна, но не для надёжного сравнения качества моделей."),
-    ("Как оценивать качество LoRA кроме значения loss?", "Проверьте адаптер на отдельном наборе запросов, сравните ответы с базовой моделью и оцените точность, полноту и следование инструкциям. Loss помогает отслеживать ход обучения, но не заменяет проверку ответов человеком."),
+    ("Как оценивать качество обученного варианта кроме значения loss?", "Проверьте результат на отдельном наборе запросов, сравните ответы с базовой моделью и оцените точность, полноту и следование инструкциям. Loss помогает отслеживать ход обучения, но не заменяет проверку ответов человеком."),
     ("Почему слишком много эпох может навредить адаптеру?", "При чрезмерном числе проходов адаптер начинает запоминать формулировки обучающих примеров вместо полезных закономерностей. Смотрите на валидационную ошибку и тестируйте ответы на новых запросах."),
     ("Что такое эффективный размер пакета?", "Эффективный размер пакета обычно равен размеру одного пакета, умноженному на число шагов накопления градиента. Он влияет на статистику обновлений, но фактическую пиковую память определяет и размер каждого отдельного пакета."),
     ("Почему градиентный checkpointing замедляет обучение?", "Вместо хранения всех промежуточных активаций тренер сохраняет только контрольные точки и повторно вычисляет часть операций при обратном проходе. Это экономит память, но увеличивает вычисления."),
@@ -3378,10 +3441,10 @@ const TRAINING_DEMO_SAMPLES: [(&str, &str); 128] = [
     ("Почему следует указывать число потоков CPU?", "Количество потоков влияет на параллельную подготовку данных и CPU-операции. Автоматический режим обычно подходит большинству пользователей, а ручное ограничение помогает оставить ресурсы другим программам."),
     ("Как безопасно продолжить обучение после сбоя?", "Используйте только контрольную точку, созданную тем же тренером и совместимую с базовой моделью. Проверьте целостность файлов и состояние оптимизатора. Если чекпоинт неполный, начните новый запуск и сохраните исходный результат."),
     ("Почему нельзя перезаписывать существующий каталог адаптера?", "Новый запуск должен сохраняться в отдельной папке с уникальным идентификатором. Это защищает предыдущие результаты от потери и позволяет сравнить несколько экспериментов."),
-    ("Что должно быть в отчёте обучения?", "Отчёт должен содержать идентификатор базовой модели, путь и контрольную сумму датасета, конфигурацию LoRA, устройство, параметры запуска, метрики, время выполнения и статус завершения."),
+    ("Что должно быть в отчёте обучения?", "Отчёт должен содержать идентификатор базовой модели, путь и контрольную сумму датасета, конфигурацию обучения, устройство, параметры запуска, метрики, время выполнения и статус завершения."),
     ("Зачем хранить хэш базовой модели в метаданных адаптера?", "Хэш помогает проверить, что адаптер используется с теми же файлами модели, на которых он обучался. Название каталога может совпадать у разных версий, поэтому одного имени недостаточно."),
-    ("Как понять, что адаптер LoRA не загрузился?", "Проверьте журнал сервера, статус адаптера и фактическую генерацию. Ошибка загрузки часто связана с несовпадением архитектуры, целевых модулей или базовой модели. Наличие файла адаптера не подтверждает его применение."),
-    ("Почему после подключения LoRA ответы могут почти не измениться?", "Адаптер мог быть обучен на малом или слабом наборе данных, иметь низкий вклад или не применяться сервером. Сравните один и тот же тестовый набор с адаптером и без него и проверьте журнал загрузки."),
+    ("Как понять, что адаптер модели не загрузился?", "Проверьте журнал сервера, статус адаптера и фактическую генерацию. Ошибка загрузки часто связана с несовпадением архитектуры, целевых модулей или базовой модели. Наличие файла адаптера не подтверждает его применение."),
+    ("Почему после подключения адаптера ответы могут почти не измениться?", "Адаптер мог быть обучен на малом или слабом наборе данных, иметь низкий вклад или не применяться сервером. Сравните один и тот же тестовый набор с адаптером и без него и проверьте журнал загрузки."),
     ("Чем проверка совместимости отличается от пробной генерации?", "Проверка совместимости анализирует конфигурацию, файлы и доступные функции. Пробная генерация запускает реальный запрос и подтверждает, что модель смогла ответить. Эти проверки подтверждают разные этапы."),
     ("Почему список моделей не доказывает, что модель загружена в память?", "Многие серверы возвращают каталог доступных моделей независимо от фактической загрузки весов. Чтобы подтвердить готовность, нужно проверить состояние процесса или выполнить запрос к модели."),
     ("Почему обновление списка моделей не должно запускать сервер?", "Обновление списка — это проверка доступности и чтение каталога. Запуск или остановка сервера должны быть отдельными явными действиями, иначе обновление неожиданно меняет состояние компьютера."),
@@ -4197,6 +4260,14 @@ async fn verify_model_generation(
         let config = state.config.read().await.clone();
         let mut profile = model_hub::find_profile(&config.profiles, &profile_id)
             .map_err(|_| command_error(AppErrorCode::NotFound))?.clone();
+        // User-triggered test generations also participate in the coordinator.
+        let needs_local_gpu = tasks::profile_uses_local_gpu(&profile);
+        let _gpu_guard = if needs_local_gpu {
+            Some(state.gpu_runtime_gate.clone().lock_owned().await)
+        } else { None };
+        if needs_local_gpu {
+            tasks::suspend_managed_audio_server_for_gpu_task(&app, &state).await?;
+        }
         tasks::record_event(
             &app, &state, "runtime", "info", "generation_check_profile_loaded",
             format!("Проверка endpoint начата для профиля «{}»; идентификатор модели: {}.",

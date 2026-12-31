@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { invoke as tauriInvoke, convertFileSrc } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { open, confirm } from "@tauri-apps/plugin-dialog";
@@ -61,7 +62,7 @@ function loadLiveWorkspaceBounds(): LiveWorkspaceBounds | null {
   } catch { return null; }
 }
 
-type IconName = "chat" | "image" | "video" | "training" | "models" | "journal" | "settings" | "plus" | "search" | "paperclip" | "send" | "stop" | "chevron" | "refresh" | "folder" | "check" | "cpu" | "spark" | "trash" | "external" | "shield" | "arrow" | "file" | "terminal" | "brain" | "clock" | "warning" | "database" | "info" | "audio" | "mic" | "music" | "headphones" | "wave" | "monitor" | "hard-drive" | "gpu" | "memory" | "globe" | "menu" | "close" | "copy" | "play" | "book" | "layers";
+type IconName = "chat" | "image" | "video" | "training" | "models" | "journal" | "settings" | "plus" | "search" | "paperclip" | "send" | "stop" | "chevron" | "refresh" | "folder" | "check" | "cpu" | "spark" | "trash" | "external" | "shield" | "arrow" | "file" | "terminal" | "brain" | "clock" | "warning" | "database" | "info" | "audio" | "mic" | "music" | "headphones" | "wave" | "monitor" | "hard-drive" | "gpu" | "memory" | "globe" | "menu" | "close" | "copy" | "play" | "book" | "layers" | "user";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
@@ -108,12 +109,22 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     play: <path d="m7 4 13 8-13 8V4Z"/>,
     book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/><path d="M4 5.5V22M8 7h8M8 11h8"/></>,
     layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
+    user: <><circle cx="12" cy="8" r="3.3"/><path d="M5 20c.8-3.4 3.2-5.2 7-5.2s6.2 1.8 7 5.2"/></>,
   };
   return <svg {...common}>{paths[name]}</svg>;
 }
 
 
 type ChatContentSegment = { kind: "text"; value: string } | { kind: "code"; value: string; language: string };
+
+/** Backward-compatible device shape shared by legacy CUDA and generic accelerator reports. */
+type TrainingEnvironmentDevice = {
+  index: number;
+  name: string;
+  totalMemoryMb?: number;
+  backendId?: string;
+  deviceApi?: string;
+};
 
 function getGpuTelemetrySourceLabel(source: string | null | undefined): string {
   const normalized = (source ?? "").trim();
@@ -786,6 +797,20 @@ function MainApp() {
   const [ttsAudioUrl, setTtsAudioUrl] = useState("");
   const [musicPrompt, setMusicPrompt] = useState("");
   const [musicBusy, setMusicBusy] = useState(false);
+  const [audioTaskType, setAudioTaskType] = useState("text2music");
+  const [audioSourcePath, setAudioSourcePath] = useState("");
+  const [audioReferencePath, setAudioReferencePath] = useState("");
+  const [audioTrackName, setAudioTrackName] = useState("vocals");
+  const [audioTrackClasses, setAudioTrackClasses] = useState("drums, bass, guitar");
+  const [audioLyrics, setAudioLyrics] = useState("");
+  const [audioDuration, setAudioDuration] = useState(60);
+  const [audioBpm, setAudioBpm] = useState(0);
+  const [audioThinking, setAudioThinking] = useState(false);
+  const [audioInferenceSteps, setAudioInferenceSteps] = useState(8);
+  const [audioRepaintingStart, setAudioRepaintingStart] = useState(0);
+  const [audioRepaintingEnd, setAudioRepaintingEnd] = useState(-1);
+  const [audioCoverStrength, setAudioCoverStrength] = useState(1.0);
+  const [audioFormat, setAudioFormat] = useState("wav");
   const [generatedAudio, setGeneratedAudio] = useState<{path:string;url:string}[]>([]);
   const [voiceDuration, setVoiceDuration] = useState(0);
   const [voiceAnalyserAvailable, setVoiceAnalyserAvailable] = useState(false);
@@ -803,6 +828,8 @@ function MainApp() {
   const voiceStartedAtRef = useRef(0);
   const voiceWaveRef = useRef<HTMLButtonElement | null>(null);
   const chatAtBottomRef = useRef(true);
+  // Keep the reading position per conversation while the chat section is unmounted.
+  const chatScrollPositionsRef = useRef<Map<string, { top: number; atBottom: boolean }>>(new Map());
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [profileEdits, setProfileEdits] = useState<Record<string, ModelProfile>>({});
   const [savingProfileId, setSavingProfileId] = useState<string | null>(null);
@@ -949,7 +976,7 @@ function MainApp() {
   const [trainingCapabilities, setTrainingCapabilities] = useState<{
     qlora?: boolean; resume?: boolean; flags?: string[]; methodChoices?: string[]; optimizerChoices?: string[];
     engine?: { id?: string; name?: string; kind?: string; ready?: boolean; device?: string; details?: string;
-      environment?: { path?: string; version?: string; available?: boolean; cuda?: boolean; torchBackend?: string; acceleratorAvailable?: boolean; computeBackends?: Array<{ id: string; available: boolean; selectable?: boolean; label?: string; deviceApi?: string }>; cpuThreads?: number; cudaDevices?: Array<{ index: number; name: string; totalMemoryMb: number }>; error?: string };
+      environment?: { path?: string; version?: string; available?: boolean; cuda?: boolean; torchBackend?: string; acceleratorAvailable?: boolean; computeBackends?: Array<{ id: string; available: boolean; selectable?: boolean; label?: string; deviceApi?: string }>; cpuThreads?: number; cudaDevices?: TrainingEnvironmentDevice[]; acceleratorDevices?: TrainingEnvironmentDevice[]; defaultDevice?: string; error?: string };
       model?: { exists?: boolean; valid?: boolean; modelType?: string; architectures?: string[]; format?: string; tokenizerAvailable?: boolean; error?: string };
       dataset?: { valid?: boolean; examples?: number; invalid?: number; format?: string; error?: string };
     };
@@ -968,6 +995,34 @@ function MainApp() {
     try { window.localStorage.setItem("az-live-workspace-language-v1", config.language); }
     catch { /* Shared detached-window locale is an optional UI preference. */ }
   }, [config.language]);
+  useEffect(() => {
+    const theme = config.theme === "light-blue" ? "light-blue" : "dark-emerald";
+    const colorScheme = theme === "light-blue" ? "light" : "dark";
+    // Native WebView2 select popups use the document color scheme, not only
+    // the nearest React wrapper. Keep the HTML/body scheme in sync with the
+    // app setting so OS-rendered option menus cannot remain dark in Light Blue.
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = colorScheme;
+    document.body.style.colorScheme = colorScheme;
+    try { window.localStorage.setItem("az-live-workspace-theme-v1", theme); }
+    catch { /* Shared detached-window appearance is an optional UI preference. */ }
+    // Tauri windows may use isolated webview storage contexts on some setups.
+    // Broadcast the selected appearance explicitly so the detached monitor never
+    // remains on its previous (often dark) palette after the main app changes.
+    if (isTauriRuntime()) void emit("az:live-workspace-theme", { theme }).catch(() => undefined);
+  }, [config.theme]);
+  useEffect(() => {
+    let cancelled = false;
+    let offRequest: (() => void) | undefined;
+    void listen("az:live-workspace-theme-request", () => {
+      const theme = configRef.current.theme === "light-blue" ? "light-blue" : "dark-emerald";
+      void emit("az:live-workspace-theme", { theme }).catch(() => undefined);
+    }).then((unlisten) => {
+      if (cancelled) unlisten();
+      else offRequest = unlisten;
+    }).catch(() => undefined);
+    return () => { cancelled = true; offRequest?.(); };
+  }, []);
   useEffect(() => {
     const snapshot = {
       lines: trainingLogs.slice(-160),
@@ -1089,16 +1144,16 @@ function MainApp() {
   const activeModelLabel = activeProfile?.model || activeModels[0]?.name || locale.statusBar.noModel;
   const copy = getAppCopy(config.language);
   const sidebarCopy = getAppSidebarCopy(config.language);
-  const trainingAcceleratorDevices = trainingCapabilities?.engine?.environment?.cudaDevices ?? [];
-  const trainingTorchBackend = trainingCapabilities?.engine?.environment?.torchBackend ?? "cuda";
-  const trainingDevicePrefix = trainingTorchBackend === "rocm_hip" ? "rocm_hip" : "cuda";
+  const trainingEnvironment = trainingCapabilities?.engine?.environment;
+  const trainingAcceleratorDevices = trainingEnvironment?.acceleratorDevices ?? trainingEnvironment?.cudaDevices ?? [];
+  const trainingTorchBackend = trainingEnvironment?.torchBackend ?? "cpu";
   const rawTrainingDevice = config.training.device || (config.training.cpu ? "cpu" : "auto");
   // Older saved CUDA device strings remain valid on ROCm PyTorch builds, whose
   // device API is intentionally named torch.cuda. Show the real backend in UI.
   const selectedTrainingDevice = trainingTorchBackend === "rocm_hip" && /^cuda:\d+$/.test(rawTrainingDevice)
     ? rawTrainingDevice.replace(/^cuda:/, "rocm_hip:")
     : rawTrainingDevice;
-  const trainingUsesAccelerator = /^(?:cuda|rocm_hip):\d+$/.test(selectedTrainingDevice) || (selectedTrainingDevice === "auto" && trainingAcceleratorDevices.length > 0);
+  const trainingUsesAccelerator = /^(?:cuda|rocm_hip|xpu):\d+$/.test(selectedTrainingDevice) || (selectedTrainingDevice === "auto" && trainingAcceleratorDevices.length > 0);
   useEffect(() => { if (ttsSampleActiveRef.current) setTtsText(ui.voiceTtsSampleText); }, [ui.voiceTtsSampleText]);
   const storageLocationLabels: Record<string, string> = {
     workspace_root: ui.storageWorkingFolder,
@@ -1720,6 +1775,26 @@ function MainApp() {
     chatSaveTimerRef.current = window.setTimeout(persist, 500);
     return () => { if (chatSaveTimerRef.current !== null) window.clearTimeout(chatSaveTimerRef.current); };
   }, [chatThreads, activeConversationId, dataRoot, historyReady, notify, ui.browserStorageFullMessage, ui.chatHistorySaveFailed]);
+
+  useEffect(() => {
+    if (section !== "chat") return;
+    const container = chatScrollRef.current;
+    if (!container) return;
+    const saved = chatScrollPositionsRef.current.get(activeConversationId);
+    const frame = window.requestAnimationFrame(() => {
+      if (!container.isConnected || chatScrollRef.current !== container) return;
+      // Restore the last reading position rather than letting a newly mounted
+      // chat viewport start at the top. Conversations last viewed at the bottom
+      // continue to follow the newest messages.
+      const atBottom = saved?.atBottom ?? true;
+      container.scrollTop = atBottom
+        ? container.scrollHeight
+        : Math.min(saved?.top ?? 0, Math.max(0, container.scrollHeight - container.clientHeight));
+      chatAtBottomRef.current = atBottom;
+      setShowScrollToBottom(!atBottom);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [section, activeConversationId]);
 
   useEffect(() => {
     if (chatAtBottomRef.current) {
@@ -2658,9 +2733,18 @@ function MainApp() {
   const startMusicGeneration = useCallback(async () => {
     if (musicBusy || activeTaskId) return;
     if (!musicPrompt.trim()) { notify(ui.musicPromptRequired, "error"); return; }
-    if (!config.audio.baseUrl.trim() || !config.audio.workflowPath.trim()) { notify(ui.audioWorkflowMissing, "error"); return; }
-    const audioRemote = !isLoopbackEndpoint(config.audio.baseUrl);
-    const approved = await requestProtectorApproval("run_media_workflow", () => confirm(`${ui.workflowSecurityConfirmText} ${audioRemote ? ui.workflowRemotePromptDisclosure : ui.workflowLocalProcessingDisclosure} ${ui.workflowTrustWarning}`, { title: ui.workflowAudioConfirmTitle, kind: "warning" }), "audio-workflow");
+    const useAceStep = config.audio.providerId === "ace_step_api";
+    const endpoint = config.audio.baseUrl.trim() || (useAceStep ? "http://127.0.0.1:8001" : "");
+    if (!endpoint) { notify(useAceStep ? ui.audioAceStepMissing : ui.audioWorkflowMissing, "error"); return; }
+    if (!useAceStep && !config.audio.workflowPath.trim()) { notify(ui.audioWorkflowMissing, "error"); return; }
+    if (useAceStep && audioTaskType !== "text2music" && !audioSourcePath.trim()) { notify(ui.audioSourceRequired, "error"); return; }
+    const audioRemote = !isLoopbackEndpoint(endpoint);
+    const disclosure = [
+      audioRemote ? ui.workflowRemotePromptDisclosure : ui.workflowLocalProcessingDisclosure,
+      audioRemote && audioSourcePath.trim() ? ui.audioRemoteSourceDisclosure : "",
+      ui.workflowTrustWarning,
+    ].filter(Boolean).join(" ");
+    const approved = await requestProtectorApproval("run_media_workflow", () => confirm(`${ui.workflowSecurityConfirmText} ${disclosure}`, { title: ui.workflowAudioConfirmTitle, kind: "warning" }), "audio-workflow");
     if (!approved) return;
     setMusicBusy(true);
     setMediaLogs([]);
@@ -2669,17 +2753,30 @@ function MainApp() {
         workspaceDir: config.workspaceDir,
         pythonExecutable: config.pythonExecutable,
         prompt: musicPrompt,
-        duration: 30,
-        settings: config.audio,
+        duration: audioDuration,
+        taskType: useAceStep ? audioTaskType : "text2music",
+        lyrics: useAceStep ? audioLyrics : "",
+        sourceAudioPath: useAceStep ? audioSourcePath : "",
+        referenceAudioPath: useAceStep ? audioReferencePath : "",
+        trackName: useAceStep ? audioTrackName.trim() : "",
+        trackClasses: useAceStep ? audioTrackClasses.split(",").map((value) => value.trim()).filter(Boolean) : [],
+        thinking: useAceStep && audioThinking,
+        bpm: useAceStep ? audioBpm : 0,
+        inferenceSteps: audioInferenceSteps,
+        repaintingStart: audioRepaintingStart,
+        repaintingEnd: audioRepaintingEnd,
+        coverStrength: audioCoverStrength,
+        audioFormat,
+        settings: { ...config.audio, baseUrl: endpoint },
       }});
       setActiveTaskId(taskId);
       taskTypeByIdRef.current[taskId] = "audio_generation";
-      mediaTaskContextRef.current[taskId] = {prompt:musicPrompt,mode:"generate",workflow:config.audio.workflowPath.split(/[\\/]/).pop() || ""};
+      mediaTaskContextRef.current[taskId] = {prompt:musicPrompt,mode:useAceStep ? audioTaskType : "workflow",workflow:useAceStep ? "ACE-Step 1.5" : config.audio.workflowPath.split(/[\\/]/).pop() || ""};
       setTaskProgress((old) => ({...old,[taskId]:0}));
       notify(ui.audioTaskSubmitted, "success");
     } catch (error) { notify(formatAppMessage(ui.musicGenerationStartFailed, { error: getBackendErrorMessage(error, configRef.current.language) }), "error"); }
     finally { setMusicBusy(false); }
-  }, [activeTaskId, config, musicBusy, musicPrompt, notify, ui.musicGenerationStartFailed]);
+  }, [activeTaskId, audioBpm, audioCoverStrength, audioDuration, audioFormat, audioInferenceSteps, audioLyrics, audioRepaintingEnd, audioRepaintingStart, audioSourcePath, audioReferencePath, audioTrackName, audioTrackClasses, audioTaskType, audioThinking, config, musicBusy, musicPrompt, notify, ui.audioAceStepMissing, ui.audioRemoteSourceDisclosure, ui.audioSourceRequired, ui.audioTaskSubmitted, ui.audioWorkflowMissing, ui.musicGenerationStartFailed, ui.musicPromptRequired, ui.workflowAudioConfirmTitle, ui.workflowLocalProcessingDisclosure, ui.workflowRemotePromptDisclosure, ui.workflowSecurityConfirmText, ui.workflowTrustWarning]);
 
   const startVideoGeneration = useCallback(async () => {
     if (mediaStarting) return;
@@ -2743,7 +2840,7 @@ function MainApp() {
       const result = await invoke<{
         qlora?: boolean; resume?: boolean; flags?: string[]; methodChoices?: string[]; optimizerChoices?: string[];
         engine?: { id?: string; name?: string; kind?: string; ready?: boolean; device?: string; details?: string;
-          environment?: { path?: string; version?: string; available?: boolean; cuda?: boolean; torchBackend?: string; acceleratorAvailable?: boolean; computeBackends?: Array<{ id: string; available: boolean; selectable?: boolean; label?: string; deviceApi?: string }>; cpuThreads?: number; cudaDevices?: Array<{ index: number; name: string; totalMemoryMb: number }>; error?: string };
+          environment?: { path?: string; version?: string; available?: boolean; cuda?: boolean; torchBackend?: string; acceleratorAvailable?: boolean; computeBackends?: Array<{ id: string; available: boolean; selectable?: boolean; label?: string; deviceApi?: string }>; cpuThreads?: number; cudaDevices?: TrainingEnvironmentDevice[]; acceleratorDevices?: TrainingEnvironmentDevice[]; defaultDevice?: string; error?: string };
           model?: { exists?: boolean; valid?: boolean; modelType?: string; architectures?: string[]; format?: string; tokenizerAvailable?: boolean; error?: string };
           dataset?: { valid?: boolean; examples?: number; invalid?: number; format?: string; error?: string };
         };
@@ -2864,13 +2961,16 @@ function MainApp() {
     if (!engine) { notify(ui.trainingCompatibilityFirst); return; }
     if (!engine.ready) { notify(ui.trainingSupportNotDetected); return; }
     const requestedTrainingDevice = config.training.device || (config.training.cpu ? "cpu" : "auto");
-    if (/^(?:cuda|rocm_hip):\d+$/.test(requestedTrainingDevice)) {
-      const selectedIndex = Number(requestedTrainingDevice.split(":")[1]);
-      const availableDevices = engine.environment?.cudaDevices ?? [];
-      const backendMatches = requestedTrainingDevice.startsWith("rocm_hip:")
-        ? engine.environment?.torchBackend === "rocm_hip"
-        : ["cuda", "rocm_hip", "unknown_accelerator"].includes(engine.environment?.torchBackend ?? "cuda");
-      if (!backendMatches || !Number.isInteger(selectedIndex) || !availableDevices.some((device) => device.index === selectedIndex)) {
+    if (/^(?:cuda|rocm_hip|xpu):\d+$/.test(requestedTrainingDevice)) {
+      const [requestedPrefix, requestedIndexRaw] = requestedTrainingDevice.split(":");
+      const selectedIndex = Number(requestedIndexRaw);
+      const availableDevices = engine.environment?.acceleratorDevices ?? engine.environment?.cudaDevices ?? [];
+      const selected = availableDevices.find((device) => device.index === selectedIndex && (
+        requestedPrefix === "rocm_hip" ? (device.backendId ?? engine.environment?.torchBackend) === "rocm_hip"
+          : requestedPrefix === "xpu" ? (device.backendId ?? engine.environment?.torchBackend) === "xpu"
+          : ["cuda", "rocm_hip", "unknown_accelerator"].includes(device.backendId ?? engine.environment?.torchBackend ?? "cuda")
+      ));
+      if (!Number.isInteger(selectedIndex) || !selected) {
         notify(ui.trainingSelectedGpuUnavailable, "error");
         return;
       }
@@ -3075,8 +3175,9 @@ function MainApp() {
 
   const openConversation = useCallback((thread: ChatThread) => {
     if (chatBusy) { notify(ui.waitForCurrentRequest, "info"); return; }
-    chatAtBottomRef.current = true;
-    setShowScrollToBottom(false);
+    const savedPosition = chatScrollPositionsRef.current.get(thread.id);
+    chatAtBottomRef.current = savedPosition?.atBottom ?? true;
+    setShowScrollToBottom(Boolean(savedPosition && !savedPosition.atBottom));
     setActiveConversationId(thread.id);
     setMessages(thread.messages);
     setActiveConversationSummary(thread.summary || "");
@@ -3087,11 +3188,13 @@ function MainApp() {
 
   const removeConversation = useCallback((id: string) => {
     const next = chatThreads.filter((thread) => thread.id !== id);
+    chatScrollPositionsRef.current.delete(id);
     setChatThreads(next);
     if (activeConversationId === id) {
       const fallback = next[0];
-      chatAtBottomRef.current = true;
-      setShowScrollToBottom(false);
+      const savedPosition = fallback ? chatScrollPositionsRef.current.get(fallback.id) : undefined;
+      chatAtBottomRef.current = savedPosition?.atBottom ?? true;
+      setShowScrollToBottom(Boolean(savedPosition && !savedPosition.atBottom));
       if (fallback) { setActiveConversationId(fallback.id); setMessages(fallback.messages); setActiveConversationSummary(fallback.summary || ""); setSummarizedMessageCount(fallback.summarizedCount || 0); }
       else { setActiveConversationId(newId()); setMessages([]); setActiveConversationSummary(""); setSummarizedMessageCount(0); }
     }
@@ -3218,7 +3321,7 @@ function MainApp() {
           <div className="sidebar-divider"/>
           <div className="sidebar-section-label">{sidebarCopy.history}</div>
           <div className="history-list">
-            {chatThreads.length ? chatThreads.map((thread) => <div className={`history-thread ${thread.id === activeConversationId ? "active" : ""}`} key={thread.id}><button type="button" className="history-item" onClick={() => openConversation(thread)} title={thread.title === "__ASKOZERO_IMPORTED_CHAT_TITLE__" ? ui.importedConversationTitle : thread.title}><span className="history-bullet"/>{thread.title === "__ASKOZERO_IMPORTED_CHAT_TITLE__" ? ui.importedConversationTitle : thread.title}</button><button type="button" className="history-delete" title={sidebarCopy.deleteConversation} aria-label={sidebarCopy.deleteConversation} onClick={() => removeConversation(thread.id)}>×</button></div>) : <div className="history-empty">{sidebarCopy.historyEmpty}</div>}
+            {chatThreads.length ? chatThreads.map((thread) => <div className={`history-thread ${thread.id === activeConversationId ? "active" : ""}`} key={thread.id}><button type="button" className="history-item" onClick={() => openConversation(thread)} title={thread.title === "__ASKOZERO_IMPORTED_CHAT_TITLE__" ? ui.importedConversationTitle : thread.title}><span className="history-chat-icon" aria-hidden="true"><Icon name="chat" size={12}/></span><span className="history-item-title">{thread.title === "__ASKOZERO_IMPORTED_CHAT_TITLE__" ? ui.importedConversationTitle : thread.title}</span></button><button type="button" className="history-delete" title={sidebarCopy.deleteConversation} aria-label={sidebarCopy.deleteConversation} onClick={() => removeConversation(thread.id)}>×</button></div>) : <div className="history-empty">{sidebarCopy.historyEmpty}</div>}
           </div>
         </>}
         <div className="sidebar-spacer"/>
@@ -3267,14 +3370,14 @@ function MainApp() {
             {isFileDragOver && <div className="file-drop-overlay" aria-live="polite"><div><Icon name="paperclip" size={28}/><strong>{ui.dropFilesIntoChat}</strong><span>{ui.supportedAttachmentTypes}</span></div></div>}
             <div className="chat-heading"><div><div className="eyebrow">{ui.chatEyebrow}</div><h1>{ui.chatTitle}</h1><p>{ui.chatSubtitle}</p></div><div className="chat-heading-meta"><span className="live-dot"/>{activeProfile?.name ?? ui.modelNotSelected}<small>{activeModelLabel}</small></div></div>
             {chatRemoteProfiles.length > 0 && <div className="remote-data-notice"><Icon name="shield" size={14}/><span>{ui.externalConnectionNotice}</span></div>}
-            <div className="chat-scroll" ref={chatScrollRef} onScroll={(event) => { const node = event.currentTarget; const atBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 72; chatAtBottomRef.current = atBottom; setShowScrollToBottom(!atBottom); }}>
+            <div className="chat-scroll" ref={chatScrollRef} onScroll={(event) => { const node = event.currentTarget; const atBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 72; chatAtBottomRef.current = atBottom; chatScrollPositionsRef.current.set(activeConversationId, { top: node.scrollTop, atBottom }); setShowScrollToBottom(!atBottom); }}>
               {messages.length === 0 ? <div className="welcome-panel">
                 <div className="welcome-glow"/><div className="welcome-mark">AZ</div>
                 <div className="eyebrow">{ui.welcomeEyebrow}</div><h2>{ui.chatEmptyTitle}</h2>
                 <p>{ui.chatEmptyText}</p>
               </div> : <div className="message-list">
                 {messages.map((message) => <article className={`message-row ${message.role}`} key={message.id}>
-                  <div className={`message-avatar ${message.role}`}>{message.role === "assistant" ? "AZ" : ui.chatYouLabel}</div>
+                  <div className={`message-avatar ${message.role}`} role="img" aria-label={message.role === "assistant" ? (config.assistantName || ui.assistantDefaultName) : ui.chatYouLabel}><Icon name={message.role === "assistant" ? "brain" : "user"} size={16}/></div>
                   <div className="message-content"><div className="message-meta"><strong>{message.role === "assistant" ? (config.identityMode === "base_model" ? (activeModelLabel || ui.activeModelLabel) : config.identityMode === "custom" ? (config.assistantName || ui.assistantDefaultName) : (config.assistantName || "ASKOZERO")) : ui.userRoleLabel}</strong>{message.role === "assistant" && message.id === chatRequestId && <span className="chat-generation-live"><span className="status-indicator"/>{chatStatus === "generating" ? ui.chatStatusGenerating : ui.chatStatusThinking} · {formatElapsedDuration(chatElapsedMs)}</span>}{message.role === "assistant" && message.id !== chatRequestId && Number.isFinite(message.durationMs) && <span className="chat-generation-result">{formatAppMessage(ui.chatStatusCompleted, { duration: formatElapsedDuration(message.durationMs ?? 0) })}{Number.isFinite(message.tokensPerSecond) && message.tokensPerSecond! > 0 ? ` · ${formatAppMessage(ui.chatTokensPerSecond, { rate: formatAppNumber(message.tokensPerSecond!, config.language, { maximumFractionDigits: 1 }) })}` : ""}</span>}<time>{formatAppTime(new Date(message.createdAt), config.language)}</time>{message.role === "assistant" && message.content.trim() && message.id !== chatRequestId && <button className="message-speak-button" title={ui.speakAnswer} onClick={() => void speakText(message.content)}><Icon name="audio" size={14}/><span>{ui.speakAnswer}</span></button>}</div>
                     {message.attachments?.length ? <div className="message-attachments">{message.attachments.map((name) => <span key={name}><Icon name="file" size={13}/>{name}</span>)}</div> : null}
                     {message.content ? <div className="chat-message-parts">{splitChatContent(message.content).map((part, partIndex) => part.kind === "code" ? (
@@ -3404,9 +3507,11 @@ function MainApp() {
                 {generatedImages.length > 0 && <div className="media-bulk-actions"><button className="secondary-button compact" onClick={() => void manageGeneratedFiles(generatedImages.map((item) => item.path),"image","copy")}><Icon name="external" size={13}/> {ui.saveAll}</button><button className="secondary-button compact danger-text" onClick={() => void manageGeneratedFiles(generatedImages.map((item) => item.path),"image","delete")}><Icon name="trash" size={13}/> {ui.deleteAll}</button></div>}
                 {generatedImages.length === 0 ? <div className="empty-results"><div className="empty-image-icon"><Icon name="image" size={30}/></div><strong>{ui.emptyImagesTitle}</strong><span>{ui.emptyImagesDescription}</span></div> : <div className="generated-grid">{generatedImages.map((item) => <div className="generated-item" key={item.path}><div className="image-placeholder"><button type="button" className="generated-media-open" title={ui.mediaOpenPreview} aria-label={`${ui.mediaOpenPreview}: ${item.path.split(/[\\/]/).pop()}`} onClick={async () => {
                   try {
-                    const preview = item.preview ?? await invoke<string>("read_image_preview", { path: item.path });
-                    if (!item.preview) setGeneratedImages((old) => old.map((entry) => entry.path === item.path ? { ...entry, preview } : entry));
-                    setMediaViewer({ kind: "image", path: item.path, url: preview, alt: formatAppMessage(ui.mediaFrameAlt, { frame: item.frame }) });
+                    // Always read the original generated file for the viewer. The grid preview
+                    // is only a thumbnail cache and must never define the full-size view source.
+                    const originalImage = await invoke<string>("read_image_preview", { path: item.path });
+                    setGeneratedImages((old) => old.map((entry) => entry.path === item.path ? { ...entry, preview: originalImage } : entry));
+                    setMediaViewer({ kind: "image", path: item.path, url: originalImage, alt: formatAppMessage(ui.mediaFrameAlt, { frame: item.frame }) });
                   } catch (error) { notify(formatAppMessage(ui.imageThumbnailLoadFailed, { path: item.path, error: getBackendErrorMessage(error, configRef.current.language) }), "error"); }
                 }}>{item.preview ? <img src={item.preview} alt={formatAppMessage(ui.mediaFrameAlt, { frame: item.frame })}/> : <span className="generated-media-placeholder"><Icon name="image" size={26}/><span>{formatAppMessage(ui.mediaFrameLabel, { frame: item.frame })}</span></span>}</button></div><div className="generated-meta"><span>{item.path.split(/[\\/]/).pop()}</span><button title={ui.openFile} onClick={() => void invoke("open_in_file_manager", { path: item.path })}><Icon name="external" size={14}/></button><button title={ui.saveCopy} onClick={() => void manageGeneratedFiles([item.path],"image","copy")}><Icon name="external" size={14}/></button><button title={ui.deleteResult} onClick={() => void manageGeneratedFiles([item.path],"image","delete")}><Icon name="trash" size={14}/></button><button title={ui.addToDataset} onClick={() => void addToDataset(item.path,"image")}><Icon name="database" size={14}/></button></div></div>)}</div>}
                 <div className="engine-config-mini"><div><span>{ui.mediaEngineLabel}</span><strong>{config.image.enginePath ? config.image.enginePath.split(/[\\/]/).pop() : ui.mediaNotSpecified}</strong></div><div><span>{ui.mediaModelLabel}</span><strong>{config.image.modelPath ? config.image.modelPath.split(/[\\/]/).pop() : ui.mediaNotSpecified}</strong></div><button className="text-button" onClick={() => setStudioConfigOpen(true)}>{ui.mediaConfigure} <Icon name="settings" size={13}/></button></div>
@@ -3453,12 +3558,44 @@ function MainApp() {
             <div className="voice-section-label"><div><strong>{ui.otherTools}</strong><small>{ui.availableAndPlanned}</small></div></div>
             <div className="voice-tools-grid">
               <article className="panel voice-tool-card voice-assistant-card"><div className="voice-tool-icon"><Icon name="headphones" size={23}/></div><div className="voice-tool-copy"><strong>{ui.voiceAssistantPtt}</strong><p>{ui.voiceAssistantInstructions}</p><div className="voice-assistant-actions"><button className={voiceRecording && voiceAssistantMode ? "secondary-button danger-text" : "primary-button"} disabled={voiceProcessing || chatBusy || (voiceRecording && !voiceAssistantMode)} onClick={() => void startVoiceAssistant()}>{voiceProcessing && voiceAssistantMode ? <><span className="button-spinner"/> {ui.processingRequest}</> : voiceRecording && voiceAssistantMode ? <><Icon name="send"/> {ui.finishAndSend}</> : <><Icon name="mic"/> {ui.startVoiceRequest}</>}</button><span className="voice-tool-state">{voiceRecording && voiceAssistantMode ? formatAppMessage(ui.voiceRecordingDuration, { seconds: voiceDuration }) : voiceProcessing && voiceAssistantMode ? ui.voiceAssistantProcessing : activeProfile ? formatAppMessage(ui.voiceChatModelActive, { model: activeProfile.name }) : ui.selectChatConnection}</span></div><small className="helper-note">{ui.voiceAssistantPrivacy}</small></div></article>
-              <article className="panel voice-tool-card"><div className="voice-tool-icon"><Icon name="music" size={23}/></div><div className="voice-tool-copy"><strong>{ui.musicAdapter}</strong><p>{ui.musicAdapterDescription}</p><span className="voice-tool-state">{formatAppMessage(ui.voiceConnectedAdapter, { adapter: ui.configurationEngineNotSelected })}</span></div><span className="planned-badge">{ui.voiceConfigureBelow}</span></article>
+              <article className="panel voice-tool-card"><div className="voice-tool-icon"><Icon name="music" size={23}/></div><div className="voice-tool-copy"><strong>{ui.audioProviderAceStep}</strong><p>{ui.audioEngineHelp}</p><span className="voice-tool-state">{ui.audioProviderWorkflow}</span></div></article>
               <article className="panel voice-tool-card"><div className="voice-tool-icon"><Icon name="brain" size={23}/></div><div className="voice-tool-copy"><strong>{ui.voiceTraining}</strong><p>{ui.audioTrainingDescription}</p><span className="voice-tool-state">{ui.notImplemented}</span></div><span className="planned-badge">{ui.notImplemented}</span></article>
             </div>
-            <div className="info-card voice-models-note"><Icon name="info"/><div><strong>{ui.musicModelsNotIncluded}</strong><p>{ui.musicWorkflowRequirement}</p></div></div>
-            <div className="voice-section-label"><div><strong>{ui.musicGeneration}</strong><small>{formatAppMessage(ui.voiceCurrentAdapter, { adapter: ui.configurationEngineNotSelected })}</small></div><span>{ui.workflowLabel}</span></div>
-            <div className="panel music-generator-panel"><div className="panel-title"><div><strong>{ui.generationParameters}</strong><small>{ui.voiceWorkflowServerFolder}</small></div><button className="icon-button" title={ui.openFolder} onClick={() => void invoke<string>("open_generated_media_folder", { mediaKind: "audio" }).then((path) => notify(formatAppMessage(ui.voiceFolderPathNotice, { path }))).catch((error) => notify(`${ui.voiceAudioFolderOpenFailed} ${getBackendErrorMessage(error, configRef.current.language)}`, "error"))}><Icon name="folder"/></button></div><div className="inline-note"><Icon name="info"/> {ui.voiceComfyAdapterNote}</div><div className="music-generator-fields"><label className="field-block"><span>{ui.musicDescription}</span><textarea rows={3} value={musicPrompt} onChange={(event) => setMusicPrompt(event.target.value)} aria-description={ui.musicPrompt}/></label><div className="settings-grid"><label><span>{ui.voiceEndpointLabel}</span><input value={config.audio.baseUrl} onChange={(event) => updateConfig({audio:{...config.audio,baseUrl:event.target.value}})}/></label><label><span>{ui.voiceApiKeyEnvironmentLabel}</span><input value={config.audio.apiKeyEnv} onChange={(event) => updateConfig({audio:{...config.audio,apiKeyEnv:event.target.value}})}/></label></div><div className="path-field"><label>{ui.voiceAudioWorkflowLabel}<input value={config.audio.workflowPath} onChange={(event) => updateConfig({audio:{...config.audio,workflowPath:event.target.value}})} aria-description={ui.voiceAudioWorkflowPlaceholder}/></label><button className="secondary-button" onClick={async () => { const paths = await choosePaths(["json"], false); if (paths[0]) updateConfig({audio:{...config.audio,workflowPath:paths[0]}}); }}>{locale.actions.browse}</button></div><div className="path-field"><label>{ui.voiceOutputFolderLabel}<input value={config.audio.outputDir} onChange={(event) => updateConfig({audio:{...config.audio,outputDir:event.target.value}})} aria-description={ui.voiceOutputFolderPlaceholder}/></label><button className="secondary-button" onClick={async () => { const path = await chooseDirectory(); if (path) updateConfig({audio:{...config.audio,outputDir:path}}); }}>{locale.actions.browse}</button></div><label className="toggle-row"><input type="checkbox" checked={config.audio.allowInsecureHttp} onChange={(event) => updateConfig({audio:{...config.audio,allowInsecureHttp:event.target.checked}})}/><span><strong>{ui.allowRemoteHttp}</strong><small>{ui.httpSecurityWarning}</small></span></label></div><button className="primary-button music-generate-button" disabled={musicBusy || Boolean(activeTaskId) || !musicPrompt.trim()} onClick={() => void startMusicGeneration()}>{musicBusy ? <><span className="button-spinner"/> {ui.voiceSending}</> : <><Icon name="music"/> {ui.createMusic}</>}</button>{generatedAudio.length > 0 && <><div className="media-bulk-actions"><button className="secondary-button compact" onClick={() => void manageGeneratedFiles(generatedAudio.map((item) => item.path),"audio","copy")}><Icon name="external" size={13}/> {ui.saveAll}</button><button className="secondary-button compact danger-text" onClick={() => void manageGeneratedFiles(generatedAudio.map((item) => item.path),"audio","delete")}><Icon name="trash" size={13}/> {ui.deleteAll}</button></div><div className="generated-audio-list"><strong>{ui.generatedAudioFiles}</strong>{generatedAudio.map((item) => <div className="generated-audio-item" key={item.path}><span>{item.path.split(/[\\/]/).pop()}</span><audio controls preload="metadata" src={item.url}/><button className="icon-button" title={ui.openFile} onClick={() => void invoke("open_in_file_manager",{path:item.path})}><Icon name="external" size={14}/></button><button className="icon-button" title={ui.saveCopy} onClick={() => void manageGeneratedFiles([item.path],"audio","copy")}><Icon name="external" size={14}/></button><button className="icon-button" title={ui.deleteResult} onClick={() => void manageGeneratedFiles([item.path],"audio","delete")}><Icon name="trash" size={14}/></button><button className="icon-button" title={ui.addToDataset} onClick={() => void addToDataset(item.path,"audio")}><Icon name="database" size={14}/></button></div>)}</div></>}<div className="workflow-guidance"><p>{ui.voiceWorkflowInputHelp}</p><p>{ui.voiceWorkflowOutputHelp}</p></div></div>
+            <div className="voice-section-label"><div><strong>{ui.musicGeneration}</strong><small>{ui.audioEngineHelp}</small></div><span>{ui.audioProviderLabel}</span></div>
+            <div className="panel music-generator-panel audio-generation-panel">
+              <div className="panel-title"><div><strong>{ui.generationParameters}</strong><small>{ui.musicModelsNotIncluded}</small></div><button className="icon-button" title={ui.openFolder} onClick={() => void invoke<string>("open_generated_media_folder", { mediaKind: "audio" }).then((path) => notify(formatAppMessage(ui.voiceFolderPathNotice, { path }))).catch((error) => notify(`${ui.voiceAudioFolderOpenFailed} ${getBackendErrorMessage(error, configRef.current.language)}`, "error"))}><Icon name="folder"/></button></div>
+              <div className="audio-generation-fields">
+                <label className="field-block"><span>{ui.audioProviderLabel}</span><select className="select-control" value={config.audio.providerId} onChange={(event) => updateConfig({audio:{...config.audio,providerId:event.target.value,baseUrl:!config.audio.baseUrl.trim() && event.target.value === "ace_step_api" ? "http://127.0.0.1:8001" : config.audio.baseUrl}})}><option value="ace_step_api">{ui.audioProviderAceStep}</option><option value="workflow_api">{ui.audioProviderWorkflow}</option></select></label>
+                <div className="settings-grid"><label><span>{ui.audioEndpointLabel}</span><input value={config.audio.baseUrl || (config.audio.providerId === "ace_step_api" ? "http://127.0.0.1:8001" : "")} onChange={(event) => updateConfig({audio:{...config.audio,baseUrl:event.target.value}})}/></label><label><span>{ui.voiceApiKeyEnvironmentLabel}</span><input value={config.audio.apiKeyEnv} onChange={(event) => updateConfig({audio:{...config.audio,apiKeyEnv:event.target.value}})} placeholder="ACESTEP_API_KEY"/></label></div>
+                {config.audio.providerId === "ace_step_api" ? <>
+                  <div className="inline-note"><Icon name="info"/> {ui.audioEngineHelp}</div>
+                  <div className="settings-grid"><div className="path-field"><label>{ui.audioModelLabel}<input value={config.audio.model} onChange={(event) => updateConfig({audio:{...config.audio,model:event.target.value}})}/></label><button className="secondary-button" type="button" title={locale.actions.browse} onClick={async () => { const path = await chooseDirectory(); if (path) updateConfig({audio:{...config.audio,model:path}}); }}>{locale.actions.browse}</button></div><label><span>{ui.audioTaskTypeLabel}</span><select className="select-control" value={audioTaskType} onChange={(event) => setAudioTaskType(event.target.value)}><option value="text2music">{ui.audioTaskText2Music}</option><option value="cover">{ui.audioTaskCover}</option><option value="repaint">{ui.audioTaskRepaint}</option><option value="lego">{ui.audioTaskLego}</option><option value="extract">{ui.audioTaskExtract}</option><option value="complete">{ui.audioTaskComplete}</option></select></label></div>
+                  <div className="path-field"><label>{ui.audioEngineRootLabel}<input value={config.audio.engineRoot} onChange={(event) => updateConfig({audio:{...config.audio,engineRoot:event.target.value}})}/></label><button className="secondary-button" type="button" onClick={async () => { const path = await chooseDirectory(); if (path) updateConfig({audio:{...config.audio,engineRoot:path}}); }}>{locale.actions.browse}</button></div>
+                  <div className="path-field"><label>{ui.audioPythonLabel}<input value={config.audio.pythonExecutable} onChange={(event) => updateConfig({audio:{...config.audio,pythonExecutable:event.target.value}})}/></label><button className="secondary-button" type="button" onClick={async () => { const paths = await choosePaths(undefined, false); if (paths[0]) updateConfig({audio:{...config.audio,pythonExecutable:paths[0]}}); }}>{locale.actions.browse}</button></div>
+                  <div className="settings-grid"><div className="path-field"><label>{ui.audioLmModelLabel}<input value={config.audio.lmModel} onChange={(event) => updateConfig({audio:{...config.audio,lmModel:event.target.value}})}/></label><button className="secondary-button" type="button" title={locale.actions.browse} onClick={async () => { const path = await chooseDirectory(); if (path) updateConfig({audio:{...config.audio,lmModel:path}}); }}>{locale.actions.browse}</button></div><label className="toggle-row"><input type="checkbox" checked={config.audio.autoStart} onChange={(event) => updateConfig({audio:{...config.audio,autoStart:event.target.checked}})}/><span><strong>{ui.audioAutoStartLabel}</strong><small>{ui.audioAutoStartHelp}</small></span></label></div>
+                  {audioTaskType !== "text2music" && <div className="path-field"><label>{ui.audioSourceAudioLabel}<input value={audioSourcePath} readOnly placeholder={ui.audioSourceRequired}/></label><button className="secondary-button" type="button" onClick={async () => { const paths = await choosePaths(["wav","mp3","flac","ogg","opus","m4a","aac"], false); if (paths[0]) setAudioSourcePath(paths[0]); }}>{locale.actions.browse}</button></div>}
+                  {audioTaskType === "cover" && <div className="path-field"><label>{ui.audioReferenceAudioLabel}<input value={audioReferencePath} readOnly placeholder={ui.audioReferenceAudioLabel}/></label><button className="secondary-button" type="button" onClick={async () => { const paths = await choosePaths(["wav","mp3","flac","ogg","opus","m4a","aac"], false); if (paths[0]) setAudioReferencePath(paths[0]); }}>{locale.actions.browse}</button></div>}
+                  {(audioTaskType === "extract" || audioTaskType === "lego") && <label className="field-block"><span>{ui.audioTrackNameLabel}</span><input value={audioTrackName} onChange={(event) => setAudioTrackName(event.target.value)} placeholder={ui.audioTrackNamePlaceholder}/></label>}
+                  {audioTaskType === "complete" && <label className="field-block"><span>{ui.audioTrackClassesLabel}</span><input value={audioTrackClasses} onChange={(event) => setAudioTrackClasses(event.target.value)} placeholder={ui.audioTrackClassesPlaceholder}/></label>}
+                  {["extract", "lego", "complete"].includes(audioTaskType) && <div className="inline-note"><Icon name="info"/> {ui.audioBaseModelTaskNote}</div>}
+                  <label className="field-block"><span>{ui.audioLyricsLabel}</span><textarea rows={3} value={audioLyrics} onChange={(event) => setAudioLyrics(event.target.value)} placeholder={ui.audioLyricsLabel}/></label>
+                  <div className="settings-grid audio-numeric-grid"><label><span>{ui.audioDurationLabel}</span><NumberField min={10} max={600} step={1} value={audioDuration} onChange={(value) => setAudioDuration(Math.max(10,Math.min(600,Math.trunc(value))))}/></label><label><span>{ui.audioBpmLabel}</span><NumberField min={0} max={300} step={1} value={audioBpm} onChange={(value) => setAudioBpm(Math.max(0,Math.min(300,Math.trunc(value))))}/></label><label><span>{ui.audioInferenceStepsLabel}</span><NumberField min={1} max={200} step={1} value={audioInferenceSteps} onChange={(value) => setAudioInferenceSteps(Math.max(1,Math.min(200,Math.trunc(value))))}/></label><label><span>{ui.audioFormatLabel}</span><select className="select-control" value={audioFormat} onChange={(event) => setAudioFormat(event.target.value)}><option value="wav">WAV</option><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="opus">Opus</option><option value="aac">AAC</option><option value="wav32">WAV 32-bit</option></select></label></div>
+                  {(audioTaskType === "text2music" || audioTaskType === "lego" || audioTaskType === "complete") && <label className="toggle-row"><input type="checkbox" checked={audioThinking} onChange={(event) => setAudioThinking(event.target.checked)}/><span><strong>{ui.audioThinkingLabel}</strong></span></label>}
+                  {audioTaskType === "repaint" && <div className="settings-grid audio-numeric-grid"><label><span>{ui.audioRepaintStartLabel}</span><NumberField min={0} max={600} step={0.5} value={audioRepaintingStart} onChange={(value) => setAudioRepaintingStart(Math.max(0,Math.min(600,value)))}/></label><label><span>{ui.audioRepaintEndLabel}</span><NumberField min={-1} max={600} step={0.5} value={audioRepaintingEnd} onChange={(value) => setAudioRepaintingEnd(Math.max(-1,Math.min(600,value)))}/></label></div>}
+                  {audioTaskType === "cover" && <label className="field-block"><span>{ui.audioCoverStrengthLabel} <b>{audioCoverStrength.toFixed(2)}</b></span><input type="range" min="0" max="1" step="0.05" value={audioCoverStrength} onChange={(event) => setAudioCoverStrength(Number(event.target.value))}/></label>}
+                </> : <>
+                  <div className="inline-note"><Icon name="info"/> {ui.voiceComfyAdapterNote}</div>
+                  <div className="path-field"><label>{ui.voiceAudioWorkflowLabel}<input value={config.audio.workflowPath} onChange={(event) => updateConfig({audio:{...config.audio,workflowPath:event.target.value}})} aria-description={ui.voiceAudioWorkflowPlaceholder}/></label><button className="secondary-button" onClick={async () => { const paths = await choosePaths(["json"], false); if (paths[0]) updateConfig({audio:{...config.audio,workflowPath:paths[0]}}); }}>{locale.actions.browse}</button></div>
+                  <label className="field-block"><span>{ui.audioDurationLabel}</span><NumberField min={1} max={600} step={1} value={audioDuration} onChange={(value) => setAudioDuration(Math.max(1,Math.min(600,Math.trunc(value))))}/></label>
+                </>}
+                <label className="field-block"><span>{ui.musicDescription}</span><textarea rows={3} value={musicPrompt} onChange={(event) => setMusicPrompt(event.target.value)} aria-description={ui.musicPrompt}/></label>
+                <div className="path-field"><label>{ui.voiceOutputFolderLabel}<input value={config.audio.outputDir} onChange={(event) => updateConfig({audio:{...config.audio,outputDir:event.target.value}})} aria-description={ui.voiceOutputFolderPlaceholder}/></label><button className="secondary-button" onClick={async () => { const path = await chooseDirectory(); if (path) updateConfig({audio:{...config.audio,outputDir:path}}); }}>{locale.actions.browse}</button></div>
+                <label className="toggle-row"><input type="checkbox" checked={config.audio.allowInsecureHttp} onChange={(event) => updateConfig({audio:{...config.audio,allowInsecureHttp:event.target.checked}})}/><span><strong>{ui.allowRemoteHttp}</strong><small>{ui.httpSecurityWarning}</small></span></label>
+              </div>
+              <button className="primary-button music-generate-button" disabled={musicBusy || Boolean(activeTaskId) || !musicPrompt.trim() || (config.audio.providerId === "ace_step_api" && audioTaskType !== "text2music" && !audioSourcePath.trim())} onClick={() => void startMusicGeneration()}>{musicBusy ? <><span className="button-spinner"/> {ui.voiceSending}</> : <><Icon name="music"/> {audioTaskType === "text2music" || config.audio.providerId !== "ace_step_api" ? ui.createMusic : ui.audioTaskTypeLabel}</>}</button>
+              {generatedAudio.length > 0 && <><div className="media-bulk-actions"><button className="secondary-button compact" onClick={() => void manageGeneratedFiles(generatedAudio.map((item) => item.path),"audio","copy")}><Icon name="external" size={13}/> {ui.saveAll}</button><button className="secondary-button compact danger-text" onClick={() => void manageGeneratedFiles(generatedAudio.map((item) => item.path),"audio","delete")}><Icon name="trash" size={13}/> {ui.deleteAll}</button></div><div className="generated-audio-list"><strong>{ui.generatedAudioFiles}</strong>{generatedAudio.map((item) => <div className="generated-audio-item" key={item.path}><span>{item.path.split(/[\\/]/).pop()}</span><audio controls preload="metadata" src={item.url}/><button className="icon-button" title={ui.openFile} onClick={() => void invoke("open_in_file_manager",{path:item.path})}><Icon name="external" size={14}/></button><button className="icon-button" title={ui.saveCopy} onClick={() => void manageGeneratedFiles([item.path],"audio","copy")}><Icon name="external" size={14}/></button><button className="icon-button" title={ui.deleteResult} onClick={() => void manageGeneratedFiles([item.path],"audio","delete")}><Icon name="trash" size={14}/></button><button className="icon-button" title={ui.addToDataset} onClick={() => void addToDataset(item.path,"audio")}><Icon name="database" size={14}/></button></div>)}</div></>}
+              <div className="workflow-guidance"><p>{ui.voiceWorkflowInputHelp}</p><p>{ui.voiceWorkflowOutputHelp}</p></div>
+            </div>
           </section>}
 
           {section === "training" && <section className="page-section training-page">
@@ -3476,8 +3613,8 @@ function MainApp() {
                 <div className="panel training-step-panel">
                   <div className="panel-title"><div><strong>{ui.trainingMethodHeading} <i className="help-dot" title={ui.tipLearningMethod}>?</i></strong><small>{ui.trainingMethodHelp}</small></div><Icon name="training"/></div>
                   <div className="method-cards">
-                    <button className={`method-card ${config.training.method === "LoRA" ? "selected" : ""}`} onClick={() => updateTrainingSettings({method:"LoRA"})}><span className="method-check"><Icon name="check" size={13}/></span><strong>LoRA</strong><p>{ui.trainingLoraDescription}</p><small className="method-state ready">{ui.trainingBaseMethod}</small></button>
-                    <button className={`method-card ${config.training.method === "QLoRA" ? "selected" : ""}`} disabled={trainingCapabilities?.engine?.kind === "native" || Boolean(trainingCapabilities?.engine && trainingCapabilities.qlora !== true)} onClick={() => updateTrainingSettings({method:"QLoRA"})}><span className="method-check"><Icon name="check" size={13}/></span><strong>QLoRA</strong><p>{ui.trainingQloraDescription}</p><small className={`method-state ${trainingCapabilities?.qlora ? "ready" : "unknown"}`}>{trainingCapabilities ? trainingCapabilities.qlora ? ui.trainingSupportedByScript : ui.trainingSupportNotDetected : ui.trainingSupportCheckRequired}</small></button>
+                    <button className={`method-card ${config.training.method === "LoRA" ? "selected" : ""}`} onClick={() => updateTrainingSettings({method:"LoRA"})}><span className="method-check"><Icon name="check" size={13}/></span><strong>{ui.trainingAdapterMethodLabel}</strong><p>{ui.trainingLoraDescription}</p><small className="method-state ready">{ui.trainingBaseMethod}</small></button>
+                    <button className={`method-card ${config.training.method === "QLoRA" ? "selected" : ""}`} disabled={trainingCapabilities?.engine?.kind === "native" || Boolean(trainingCapabilities?.engine && trainingCapabilities.qlora !== true)} onClick={() => updateTrainingSettings({method:"QLoRA"})}><span className="method-check"><Icon name="check" size={13}/></span><strong>{ui.trainingQuantizedAdapterMethodLabel}</strong><p>{ui.trainingQloraDescription}</p><small className={`method-state ${trainingCapabilities?.qlora ? "ready" : "unknown"}`}>{trainingCapabilities ? trainingCapabilities.qlora ? ui.trainingSupportedByScript : ui.trainingSupportNotDetected : ui.trainingSupportCheckRequired}</small></button>
                     {(trainingCapabilities?.methodChoices ?? []).filter((choice) => !["lora","qlora"].includes(choice.toLowerCase())).map((method) => <button key={method} className={`method-card ${config.training.method.toLowerCase() === method.toLowerCase() ? "selected" : ""}`} onClick={() => updateTrainingSettings({method})}><span className="method-check"><Icon name="check" size={13}/></span><strong>{method}</strong><p>{ui.trainingMethodDeclaredHelp}</p><small className="method-state ready">{ui.trainingDetectedInScript} · {ui.trainingRuntimeNotVerified}</small></button>)}
                   </div>
                   <div className="optimizer-settings-row"><label className="field-block"><span>{ui.trainingOptimizerLabel}</span><select value={config.training.optimizer} onChange={(event) => updateTrainingSettings({optimizer:event.target.value})}><option value="auto">{ui.trainingOptimizerDefault}</option>{(trainingCapabilities?.optimizerChoices ?? []).map((choice) => <option value={choice} key={choice}>{choice}</option>)}</select></label><small>{trainingCapabilities?.optimizerChoices?.length ? ui.trainingOptimizerScriptOptions : ui.trainingOptimizerDiscoveryHint}</small></div>
@@ -3535,7 +3672,15 @@ function MainApp() {
                     <label className="field-block"><span>{ui.trainingComputeDeviceLabel}</span><select value={selectedTrainingDevice} onChange={(event) => updateTrainingSettings({device:event.target.value,cpu:event.target.value === "cpu"})}>
                       <option value="auto">{ui.trainingComputeAuto}</option>
                       <option value="cpu">{ui.trainingComputeCpu}</option>
-                      {trainingAcceleratorDevices.map((device) => <option value={`${trainingDevicePrefix}:${device.index}`} key={device.index}>{formatAppMessage(ui.trainingComputeCudaDevice,{index:device.index,name:device.name,memory:device.totalMemoryMb})} · {trainingTorchBackend === "rocm_hip" ? "ROCm / HIP" : trainingTorchBackend === "cuda" ? "CUDA" : "PyTorch"}</option>)}
+                      {trainingAcceleratorDevices.map((device) => {
+                        const deviceBackend = device.backendId ?? trainingTorchBackend;
+                        const devicePrefix = deviceBackend === "rocm_hip" ? "rocm_hip" : deviceBackend === "xpu" ? "xpu" : "cuda";
+                        const deviceLabel = deviceBackend === "rocm_hip" ? "ROCm / HIP" : deviceBackend === "xpu" ? "Intel XPU" : deviceBackend === "cuda" ? "CUDA" : "PyTorch";
+                        const deviceDescription = device.totalMemoryMb
+                          ? formatAppMessage(ui.trainingComputeCudaDevice,{index:device.index,name:device.name,memory:device.totalMemoryMb})
+                          : `${deviceLabel} ${device.index}: ${device.name}`;
+                        return <option value={`${devicePrefix}:${device.index}`} key={`${devicePrefix}:${device.index}`}>{deviceDescription}</option>;
+                      })}
                     </select></label>
                     <div className="training-compute-resource-grid">
                       <label><span>{ui.trainingCpuThreadsLabel} <i className="help-dot" title={ui.trainingCpuThreadsTooltip}>?</i></span><NumberField min={0} max={256} step={1} value={config.training.cpuThreads} onChange={(value) => updateTrainingSettings({cpuThreads:Math.max(0,Math.min(256,Math.trunc(value)))})}/></label>
@@ -3847,7 +3992,7 @@ function MainApp() {
           </section>}
 
           {section === "journal" && <section className="page-section journal-page">
-            <div className="page-heading"><div><div className="eyebrow">{journalCopy.eventHistory.toLocaleUpperCase()}</div><h1>{ui.activityLogTitle}</h1><p>{ui.activityLogDescription}</p></div><button className="secondary-button" disabled={journalRefreshing} onClick={async () => { if (journalRefreshing) return; setJournalRefreshing(true); try { const snapshot = await loadAppState(configRef.current.language); setJournal(snapshot.journal); notify(journalCopy.refreshSuccess, "success"); } catch (error) { notify(`${journalCopy.refreshFailed} ${getBackendErrorMessage(error, configRef.current.language)}`, "error"); } finally { setJournalRefreshing(false); } }}>{journalRefreshing ? <><span className="button-spinner"/> {locale.actions.refreshing}</> : <><Icon name="refresh"/> {locale.actions.refresh}</>}</button></div>
+            <div className="page-heading"><div><div className="eyebrow">{journalCopy.eventHistory}</div><h1>{ui.activityLogTitle}</h1><p>{ui.activityLogDescription}</p></div><button className="secondary-button" disabled={journalRefreshing} onClick={async () => { if (journalRefreshing) return; setJournalRefreshing(true); try { const snapshot = await loadAppState(configRef.current.language); setJournal(snapshot.journal); notify(journalCopy.refreshSuccess, "success"); } catch (error) { notify(`${journalCopy.refreshFailed} ${getBackendErrorMessage(error, configRef.current.language)}`, "error"); } finally { setJournalRefreshing(false); } }}>{journalRefreshing ? <><span className="button-spinner"/> {locale.actions.refreshing}</> : <><Icon name="refresh"/> {locale.actions.refresh}</>}</button></div>
             <div className="journal-stat-grid"><div className="panel stat-card"><span>{journalCopy.totalRecords}</span><strong>{journal.length}</strong><small>{journalCopy.eventHistory}</small></div><div className="panel stat-card"><span>{journalCopy.activeTasks}</span><strong>{new Set(journal.filter((x) => x.status === "running").map((x) => x.taskId)).size}</strong><small>{journalCopy.runningNow}</small></div><div className="panel stat-card"><span>{journalCopy.warnings}</span><strong>{journal.filter((x) => ["warning","error"].includes(x.level) || ["failed","cancelled"].includes(x.status)).length}</strong><small>{journalCopy.errorsAndStops}</small></div></div>
             <div className="panel journal-table-panel"><div className="journal-toolbar-v2"><div className="journal-filter-list" role="group" aria-label={journalCopy.filters}><button className={`journal-filter-button ${journalFilter === "all" ? "selected" : ""}`} onClick={() => setJournalFilter("all")}>{journalCopy.all}</button><button className={`journal-filter-button ${journalFilter === "training" ? "selected" : ""}`} onClick={() => setJournalFilter("training")}>{journalCopy.training}</button><button className={`journal-filter-button ${journalFilter === "image_generation" ? "selected" : ""}`} onClick={() => setJournalFilter("image_generation")}>{journalCopy.images}</button><button className={`journal-filter-button ${journalFilter === "video_generation" ? "selected" : ""}`} onClick={() => setJournalFilter("video_generation")}>{journalCopy.video}</button><button className={`journal-filter-button ${journalFilter === "network" ? "selected" : ""}`} onClick={() => setJournalFilter("network")}>{journalCopy.network}</button><button className={`journal-filter-button ${journalFilter === "voice" ? "selected" : ""}`} onClick={() => setJournalFilter("voice")}>{journalCopy.voice}</button><button className={`journal-filter-button ${journalFilter === "errors" ? "selected" : ""}`} onClick={() => setJournalFilter("errors")}>{journalCopy.errors}</button></div><div className="journal-actions-v2"><div className="journal-search-v2"><Icon name="search" size={15}/><input value={journalQuery} onChange={(e) => setJournalQuery(e.target.value)} aria-description={journalCopy.search}/></div><button className="secondary-button compact journal-clear-v2" disabled={journalClearing || journal.length === 0} title={journalCopy.clearTitle} onClick={async () => { if (journalClearing || journal.length === 0) return; const approved = await requestProtectorApproval("clear_activity_log", () => confirm(journalCopy.clearConfirm, {title:journalCopy.clearTitle,kind:"warning"}), "activity-log"); if (!approved) return; setJournalClearing(true); try { const removed = await invoke<number>("clear_process_journal"); setJournal([]); setJournalQuery(""); setJournalFilter("all"); notify(journalCopy.clearSuccess.replace("{count}", String(removed)), "success"); } catch (error) { notify(`${journalCopy.clearFailed} ${getBackendErrorMessage(error, configRef.current.language)}`, "error"); } finally { setJournalClearing(false); } }}>{journalClearing ? <><span className="button-spinner"/> {journalCopy.clearing}</> : <><Icon name="trash" size={13}/> {journalCopy.clear}</>}</button></div></div>
               <div className="journal-table-scroll"><table className="journal-table"><thead><tr><th>{journalCopy.event}</th><th>{journalCopy.type}</th><th>{journalCopy.status}</th><th>{journalCopy.time}</th><th>{journalCopy.task}</th></tr></thead><tbody>{filteredJournal.map((entry) => { const localizedWorkerMessage = getWorkerJournalMessage(entry, config.language); const displayedMessage = localizedWorkerMessage ?? (entry.errorCode ? getBackendErrorMessageForCode(entry.errorCode, config.language) : getJournalEventFallback(entry.level, journalCopy)); return <tr key={entry.id}><td><div className="journal-message"><span className={`level-dot ${entry.level}`}/><span className="journal-message-text" title={displayedMessage}>{displayedMessage}</span>{entry.message && (!localizedWorkerMessage || !!entry.errorCode || entry.level === "warning") && entry.message !== displayedMessage && !["log", "stage", "progress"].includes(entry.message) && <details className="journal-row-details"><summary>{journalCopy.technicalDetails}</summary><p>{entry.message}</p></details>}</div></td><td><span className="type-pill">{getJournalTaskLabel(entry.taskType, journalCopy)}</span></td><td><span className={`status-text ${entry.status}`}>{getJournalStatusLabel(entry.status, journalCopy)}</span></td><td>{formatAppDateTime(new Date(entry.timestamp), config.language)}</td><td><code>{entry.taskId.slice(0,8)}</code></td></tr>; })}</tbody></table>{filteredJournal.length === 0 && <div className="empty-table">{journalCopy.empty}</div>}</div>
@@ -3872,7 +4017,27 @@ function MainApp() {
               <div className="about-meta-row"><span>{locale.version}</span><strong>{APP_VERSION}</strong></div><div className="about-meta-row"><span>{ui.developmentBuildLabel}</span><strong>{APP_DEVELOPMENT_BUILD}</strong></div>
               <div className="about-meta-row"><span>{locale.telegram}</span><strong>{ui.telegramComingSoon}</strong></div>
               <label className="field-block about-language-field"><span>{locale.language}</span><select value={config.language || "en"} onChange={(event) => updateConfig({ language: event.target.value })}>{APP_LANGUAGE_OPTIONS.map(([code, name]) => <option value={code} key={code}>{name}</option>)}</select></label>
-              <label className="field-block about-theme-field"><span>{getThemeUiCopy(config.language).appearance}</span><select value={config.theme === "light-blue" ? "light-blue" : "dark-emerald"} onChange={(event) => updateConfig({ theme: event.target.value as "dark-emerald" | "light-blue" })}><option value="dark-emerald">{getThemeUiCopy(config.language).darkEmerald}</option><option value="light-blue">{getThemeUiCopy(config.language).lightBlue}</option></select><small>{getThemeUiCopy(config.language).note}</small></label>
+              <section className="about-theme-field" aria-labelledby="appearance-heading">
+                <div className="theme-picker-heading">
+                  <div>
+                    <span id="appearance-heading">{getThemeUiCopy(config.language).appearance}</span>
+                    <small>{getThemeUiCopy(config.language).note}</small>
+                  </div>
+                  <span className="theme-picker-current">{config.theme === "light-blue" ? getThemeUiCopy(config.language).lightBlue : getThemeUiCopy(config.language).darkEmerald}</span>
+                </div>
+                <div className="theme-choice-grid" role="group" aria-label={getThemeUiCopy(config.language).appearance}>
+                  <button type="button" className={`theme-choice ${config.theme !== "light-blue" ? "selected" : ""}`} aria-pressed={config.theme !== "light-blue"} onClick={() => updateConfig({ theme: "dark-emerald" })}>
+                    <span className="theme-preview theme-preview-dark" aria-hidden="true"><i/><span><b/><b/><em/></span></span>
+                    <span className="theme-choice-copy"><strong>{getThemeUiCopy(config.language).darkEmerald}</strong><small>{getThemeUiCopy(config.language).darkDescription}</small></span>
+                    <span className="theme-choice-check"><Icon name="check" size={14}/></span>
+                  </button>
+                  <button type="button" className={`theme-choice ${config.theme === "light-blue" ? "selected" : ""}`} aria-pressed={config.theme === "light-blue"} onClick={() => updateConfig({ theme: "light-blue" })}>
+                    <span className="theme-preview theme-preview-light" aria-hidden="true"><i/><span><b/><b/><em/></span></span>
+                    <span className="theme-choice-copy"><strong>{getThemeUiCopy(config.language).lightBlue}</strong><small>{getThemeUiCopy(config.language).lightDescription}</small></span>
+                    <span className="theme-choice-check"><Icon name="check" size={14}/></span>
+                  </button>
+                </div>
+              </section>
               <div className="info-row"><Icon name="info" size={16}/><span>{ui.mouseControlsHelp}</span></div>
               <p className="about-caption">{ui.aboutTechStack}</p>
             </div>
@@ -4041,12 +4206,15 @@ function MainApp() {
           <div className="first-run-actions"><button className="secondary-button" disabled={setupSaving || !dataRoot.trim()} onClick={() => void completeFirstRun(true)}>{setupLocale.firstRun.later}</button><button className="primary-button" disabled={setupSaving || !dataRoot.trim()} onClick={() => void completeFirstRun()}>{setupSaving ? <><span className="button-spinner"/> {setupLocale.firstRun.saving}</> : <><Icon name="check" size={15}/> {setupLocale.firstRun.finish}</>}</button></div>
         </div>
       </div>}
-      {mediaViewer && <div className="media-viewer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMediaViewer(null); }}>
-        <section className="media-viewer-dialog" role="dialog" aria-modal="true" aria-labelledby="media-viewer-title">
-          <header className="media-viewer-header"><div><strong id="media-viewer-title">{ui.mediaPreviewTitle}</strong><small title={mediaViewer.path}>{mediaViewer.path.split(/[\\/]/).pop()}</small></div><button type="button" className="icon-button" title={ui.mediaPreviewClose} aria-label={ui.mediaPreviewClose} onClick={() => setMediaViewer(null)}><Icon name="close" size={18}/></button></header>
-          <div className="media-viewer-content">{mediaViewer.kind === "image" ? <img src={mediaViewer.url} alt={mediaViewer.alt || mediaViewer.path.split(/[\\/]/).pop() || ui.mediaPreviewTitle}/> : <video src={mediaViewer.url} controls autoPlay={false} playsInline preload="metadata"/>}</div>
-        </section>
-      </div>}
+      {mediaViewer && typeof document !== "undefined" && createPortal(
+        <div className="media-viewer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMediaViewer(null); }}>
+          <section className="media-viewer-dialog" role="dialog" aria-modal="true" aria-labelledby="media-viewer-title">
+            <header className="media-viewer-header"><div><strong id="media-viewer-title">{ui.mediaPreviewTitle}</strong><small title={mediaViewer.path}>{mediaViewer.path.split(/[\\/]/).pop()}</small></div><button type="button" className="icon-button" title={ui.mediaPreviewClose} aria-label={ui.mediaPreviewClose} onClick={() => setMediaViewer(null)}><Icon name="close" size={18}/></button></header>
+            <div className="media-viewer-content">{mediaViewer.kind === "image" ? <img className="media-viewer-image" src={mediaViewer.url} alt={mediaViewer.alt || mediaViewer.path.split(/[\\/]/).pop() || ui.mediaPreviewTitle} draggable={false}/> : <video className="media-viewer-video" src={mediaViewer.url} controls autoPlay={false} playsInline preload="metadata"/>}</div>
+          </section>
+        </div>,
+        document.body
+      )}
       {toast && <div className={`toast-message ${toast.kind} ${toastVisible ? "visible" : "hiding"}`} role="status" aria-live="polite"><Icon name={toast.kind === "success" ? "check" : toast.kind === "error" ? "warning" : "info"} size={16}/><span>{toast.message}</span></div>}
     </div>
   );

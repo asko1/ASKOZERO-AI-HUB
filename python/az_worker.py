@@ -11,6 +11,7 @@ import ast
 import importlib.util
 import json
 import math
+import mimetypes
 import os
 import random
 import re
@@ -21,7 +22,9 @@ import threading
 import time
 import traceback
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from typing import Any
 
 # In a frozen release the worker and its compatibility backend are collected
@@ -1226,7 +1229,7 @@ def handle_video(args: argparse.Namespace) -> int:
         return 2
 
 
-AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".opus", ".m4a"}
+AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac"}
 
 
 def _collect_audio_outputs(value: Any) -> list[dict[str, str]]:
@@ -1244,11 +1247,243 @@ def _collect_audio_outputs(value: Any) -> list[dict[str, str]]:
     return list(unique.values())
 
 
-def handle_audio(args: argparse.Namespace) -> int:
-    """Run a user-supplied workflow server API workflow and collect audio outputs only."""
+def _build_ace_step_audio_form(args: argparse.Namespace) -> dict[str, str]:
+    """Build the documented ACE-Step 1.5 /release_task form without network access."""
+    task_type = str(getattr(args, "task_type", "text2music") or "text2music").strip().lower()
+    allowed_tasks = {"text2music", "cover", "repaint", "lego", "extract", "complete"}
+    if task_type not in allowed_tasks:
+        raise ValueError(f"Неподдерживаемый тип аудиозадачи ACE-Step: {task_type}")
+    audio_format = str(getattr(args, "audio_format", "wav") or "wav").strip().lower()
+    if audio_format not in {"wav", "wav32", "mp3", "flac", "opus", "aac"}:
+        raise ValueError(f"Неподдерживаемый формат аудио: {audio_format}")
+    duration = max(10, min(600, int(getattr(args, "duration", 30))))
+    steps = max(1, min(200, int(getattr(args, "inference_steps", 8))))
+    form = {
+        "prompt": str(getattr(args, "prompt", "") or "").strip(),
+        "lyrics": str(getattr(args, "lyrics", "") or ""),
+        "task_type": task_type,
+        "audio_duration": str(duration),
+        "audio_format": audio_format,
+        "inference_steps": str(steps),
+        "thinking": "true" if bool(getattr(args, "thinking", False)) else "false",
+        "use_random_seed": "true",
+    }
+    model = str(getattr(args, "model", "") or "").strip()
+    if model:
+        form["model"] = model
+    bpm = int(getattr(args, "bpm", 0) or 0)
+    if bpm:
+        if bpm < 30 or bpm > 300:
+            raise ValueError("Темп BPM должен находиться в диапазоне 30–300")
+        form["bpm"] = str(bpm)
+    if task_type == "repaint":
+        start = max(0.0, float(getattr(args, "repainting_start", 0.0) or 0.0))
+        end = float(getattr(args, "repainting_end", -1.0))
+        if end != -1 and end <= start:
+            raise ValueError("Конец области редактирования должен быть позже начала")
+        form["repainting_start"] = str(start)
+        form["repainting_end"] = str(end)
+        form["chunk_mask_mode"] = "explicit"
+    if task_type == "cover":
+        strength = max(0.0, min(1.0, float(getattr(args, "cover_strength", 1.0))))
+        form["audio_cover_strength"] = str(strength)
+    track_name = str(getattr(args, "track_name", "") or "").strip()
+    if task_type in {"extract", "lego"}:
+        if not track_name:
+            raise ValueError(f"Для задачи {task_type} необходимо указать дорожку или инструмент")
+        form["track_name"] = track_name
+    if task_type == "complete":
+        classes_raw = str(getattr(args, "track_classes", "") or "")
+        track_classes = [item.strip() for item in classes_raw.split(",") if item.strip()]
+        if not track_classes:
+            raise ValueError("Для задачи complete необходимо указать хотя бы одну дорожку или инструмент")
+        form["track_classes"] = ", ".join(track_classes)
+    return form
+
+
+def _ace_step_unwrap_response(payload: Any, context: str) -> Any:
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"ACE-Step {context}: сервер вернул неожиданный формат ответа")
+    error = payload.get("error")
+    if error:
+        raise RuntimeError(f"ACE-Step {context}: {str(error)[:2000]}")
+    code = payload.get("code")
+    if code not in (None, 200, "200"):
+        raise RuntimeError(f"ACE-Step {context}: код API {code}: {str(payload.get('message') or '')[:1000]}")
+    return payload.get("data", payload)
+
+
+def _ace_step_result_files(result: Any) -> list[str]:
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("ACE-Step вернул некорректный JSON результата") from exc
+    if isinstance(result, dict):
+        result = [result]
+    if not isinstance(result, list):
+        return []
+    files: list[str] = []
+    for item in result:
+        if isinstance(item, dict):
+            value = item.get("file")
+            if isinstance(value, str) and value.strip():
+                files.append(value.strip())
+    return files
+
+
+def _download_ace_step_audio(session: Any, base_url: str, file_value: str, output_dir: Path, task_id: str, index: int, audio_format: str) -> Path:
+    """Download a result only from the configured API origin.
+
+    API keys are attached to the session, so accepting an arbitrary absolute
+    result URL could disclose credentials to a different host. Redirects are
+    disabled for the same reason; ACE-Step's documented local result is a
+    relative ``/v1/audio`` URL.
+    """
+    api_origin = urlsplit(base_url.rstrip("/"))
+    file_url = file_value if file_value.startswith(("http://", "https://")) else urljoin(base_url.rstrip("/") + "/", file_value)
+    result_origin = urlsplit(file_url)
+    if (result_origin.scheme.lower(), result_origin.netloc.casefold()) != (api_origin.scheme.lower(), api_origin.netloc.casefold()):
+        raise RuntimeError("ACE-Step вернул ссылку на аудио вне исходного API-сервера; загрузка остановлена, чтобы не передавать ключ API другому адресу")
+    if result_origin.username or result_origin.password:
+        raise RuntimeError("ACE-Step вернул URL аудио со встроенными учетными данными; загрузка остановлена")
+    response = session.get(file_url, stream=True, timeout=(10, 300), allow_redirects=False)
+    if 300 <= getattr(response, "status_code", 0) < 400:
+        raise RuntimeError("ACE-Step попытался перенаправить загрузку аудио на другой адрес; автоматический переход запрещён")
+    response.raise_for_status()
+    parsed = urlsplit(file_url)
+    query_path = parse_qs(parsed.query).get("path", [""])[0]
+    suffix_source = unquote(query_path) if query_path else unquote(parsed.path)
+    suffix = Path(suffix_source).suffix.lower()
+    if suffix not in AUDIO_EXTENSIONS:
+        suffix = ".wav" if audio_format in {"wav", "wav32"} else f".{audio_format}"
+    stem = f"az_audio_{task_id[:8]}_{index}"
+    target = output_dir / f"{stem}{suffix}"
+    collision = 1
+    while target.exists():
+        target = output_dir / f"{stem}_{collision}{suffix}"
+        collision += 1
+        if collision > 10_000:
+            raise RuntimeError("Не удалось подобрать свободное имя для аудиорезультата")
+    written = 0
+    max_bytes = 2 * 1024 * 1024 * 1024
     try:
+        with target.open("wb") as stream:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if not chunk:
+                    continue
+                written += len(chunk)
+                if written > max_bytes:
+                    raise RuntimeError("Аудиорезультат превышает безопасный предел 2 ГБ")
+                stream.write(chunk)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    if written <= 128:
+        target.unlink(missing_ok=True)
+        raise RuntimeError("ACE-Step вернул пустой или слишком маленький аудиофайл")
+    return target
+
+
+def _handle_ace_step_audio(args: argparse.Namespace) -> int:
+    """Generate or edit audio through a local/remote ACE-Step 1.5 API server."""
+    import requests
+
+    base_url = str(args.base_url or "").strip().rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        raise ValueError("URL ACE-Step должен начинаться с http:// или https://")
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    headers = _comfy_headers(args.api_key_env)
+    session = requests.Session()
+    session.headers.update(headers)
+    form = _build_ace_step_audio_form(args)
+    source_audio = str(getattr(args, "source_audio", "") or "").strip()
+    reference_audio = str(getattr(args, "reference_audio", "") or "").strip()
+    task_type = form["task_type"]
+    if task_type != "text2music" and not source_audio:
+        raise ValueError(f"Для задачи {task_type} необходимо выбрать исходный аудиофайл")
+    if task_type == "text2music" and source_audio:
+        emit("log", level="info", message="ACE-Step: исходный файл выбран, но режим text2music его не использует")
+
+    files: dict[str, tuple[str, Any, str]] = {}
+    with ExitStack() as stack:
+        for field_name, audio_path in (("src_audio", source_audio), ("reference_audio", reference_audio)):
+            if not audio_path:
+                continue
+            path = Path(audio_path).expanduser().resolve()
+            if not path.is_file():
+                raise FileNotFoundError(f"Не найден аудиофайл {field_name}: {path}")
+            handle = stack.enter_context(path.open("rb"))
+            content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            files[field_name] = (path.name, handle, content_type)
+        emit("stage", messageKey="submittingAudioWorkflow")
+        response = session.post(
+            f"{base_url}/release_task",
+            data=form,
+            files=files or None,
+            timeout=(10, 180),
+        )
+        response.raise_for_status()
+    submitted = _ace_step_unwrap_response(response.json(), "создание задачи")
+    remote_task_id = str(submitted.get("task_id") or "") if isinstance(submitted, dict) else ""
+    if not remote_task_id:
+        raise RuntimeError(f"ACE-Step не вернул task_id: {response.text[:1200]}")
+    emit("log", level="info", messageKey="audioTaskQueued")
+
+    deadline = time.monotonic() + max(60, int(args.timeout))
+    downloaded: list[Path] = []
+    polls = 0
+    while time.monotonic() < deadline:
+        poll = session.post(
+            f"{base_url}/query_result",
+            json={"task_id_list": [remote_task_id]},
+            timeout=(10, 60),
+        )
+        poll.raise_for_status()
+        poll_data = _ace_step_unwrap_response(poll.json(), "проверка результата")
+        if isinstance(poll_data, dict):
+            rows = poll_data.get("data") if isinstance(poll_data.get("data"), list) else [poll_data]
+        else:
+            rows = poll_data if isinstance(poll_data, list) else []
+        job = next((row for row in rows if isinstance(row, dict) and str(row.get("task_id") or remote_task_id) == remote_task_id), None)
+        if job:
+            try:
+                status = int(job.get("status", 0))
+            except (TypeError, ValueError):
+                status = 0
+            if status == 2:
+                details = job.get("error") or job.get("message") or job.get("result") or "без подробностей"
+                raise RuntimeError(f"ACE-Step завершил задачу с ошибкой: {str(details)[:2500]}")
+            if status == 1:
+                result_files = _ace_step_result_files(job.get("result"))
+                if not result_files:
+                    raise RuntimeError("ACE-Step завершил задачу, но не вернул путь к аудиофайлу")
+                for index, file_value in enumerate(result_files, start=1):
+                    target = _download_ace_step_audio(session, base_url, file_value, output_dir, str(args.task_id), index, form["audio_format"])
+                    downloaded.append(target)
+                    emit("audio", path=str(target), promptId=remote_task_id)
+                break
+        polls += 1
+        if polls % 5 == 0:
+            emit("log", level="info", message=f"ACE-Step: задача выполняется, проверка {polls}")
+        time.sleep(max(0.5, float(args.poll_interval)))
+    if not downloaded:
+        raise TimeoutError("Истекло время ожидания результата ACE-Step. Проверьте очередь и состояние локального сервера.")
+    emit("result", success=True, created=len(downloaded), requested=1, output_dir=str(output_dir), paths=[str(path) for path in downloaded])
+    return 0
+
+
+def handle_audio(args: argparse.Namespace) -> int:
+    """Run either ACE-Step 1.5 or a user-supplied workflow server API workflow."""
+    try:
+        if getattr(args, "provider", "workflow_api") == "ace_step_api":
+            return _handle_ace_step_audio(args)
         import requests
-        workflow_path = Path(args.workflow).expanduser().resolve()
+        workflow_value = str(getattr(args, "workflow", "") or "").strip()
+        if not workflow_value:
+            raise ValueError("Выберите API workflow для workflow server")
+        workflow_path = Path(workflow_value).expanduser().resolve()
         if not workflow_path.is_file():
             raise FileNotFoundError(f"Не найден аудио workflow: {workflow_path}")
         base_url = args.base_url.strip().rstrip("/")
@@ -1722,9 +1957,24 @@ def make_parser() -> argparse.ArgumentParser:
     audio.add_argument("--task-id", required=True)
     audio.add_argument("--base-url", required=True)
     audio.add_argument("--api-key-env", default="")
-    audio.add_argument("--workflow", required=True)
+    audio.add_argument("--provider", choices=("workflow_api", "ace_step_api"), default="workflow_api")
+    audio.add_argument("--workflow", default="")
     audio.add_argument("--output-dir", required=True)
     audio.add_argument("--prompt", required=True)
+    audio.add_argument("--task-type", choices=("text2music", "cover", "repaint", "lego", "extract", "complete"), default="text2music")
+    audio.add_argument("--source-audio", default="")
+    audio.add_argument("--reference-audio", default="")
+    audio.add_argument("--lyrics", default="")
+    audio.add_argument("--model", default="")
+    audio.add_argument("--thinking", action="store_true", default=False)
+    audio.add_argument("--track-name", default="")
+    audio.add_argument("--track-classes", default="")
+    audio.add_argument("--bpm", type=int, default=0)
+    audio.add_argument("--inference-steps", type=int, default=8)
+    audio.add_argument("--repainting-start", type=float, default=0.0)
+    audio.add_argument("--repainting-end", type=float, default=-1.0)
+    audio.add_argument("--cover-strength", type=float, default=1.0)
+    audio.add_argument("--audio-format", choices=("wav", "wav32", "mp3", "flac", "opus", "aac"), default="wav")
     audio.add_argument("--negative-prompt", default="")
     audio.add_argument("--duration", type=int, default=30)
     audio.add_argument("--seed", type=int, default=0)

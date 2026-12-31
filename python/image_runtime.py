@@ -30,6 +30,10 @@ except ImportError:
         parse_backend_option_choices,
         resolve_engine_backend_request,
     )
+try:  # capability planner is dependency-free and bundled with the Worker
+    from .runtime_intelligence import inspect_engine_capabilities
+except ImportError:
+    from runtime_intelligence import inspect_engine_capabilities
 
 DEFAULT_AZ_DIR = Path.home() / "ASKOZERO"
 LEGACY_PGM_DIR = Path.home() / "ASKOZERO" / "PGM"
@@ -338,6 +342,51 @@ class LocalImageEngine:
     def is_flux_model(model: Path | None) -> bool:
         return bool(model and "flux" in model.name.lower())
 
+    @staticmethod
+    def is_qwen_image_model(model: Path | None) -> bool:
+        if model is None:
+            return False
+        return bool(re.search(r"qwen[._ -]?image", model.name, flags=re.IGNORECASE))
+
+    def _find_qwen_aux_files(self, model: Path) -> tuple[Path | None, Path | None]:
+        """Resolve Qwen Image 2.1's Qwen3-VL text encoder and matching VAE."""
+        def explicit_file(raw: str, label: str) -> Path | None:
+            if not raw:
+                return None
+            candidate = Path(raw).expanduser()
+            if not candidate.is_file():
+                raise FileNotFoundError(f"Указанный файл {label} не найден: {candidate}")
+            return candidate.resolve()
+
+        llm = explicit_file(self.text_encoder_path, "Qwen3-VL Text Encoder (--llm)")
+        vae = explicit_file(self.vae_path, "Qwen Image 2.1 VAE (--vae)")
+        search_dirs = [model.parent, self.base_dir / "models", *_candidate_dirs("models"), Path.cwd() / "models"]
+        seen: set[Path] = set()
+        for folder in search_dirs:
+            try:
+                resolved = folder.resolve() if folder.exists() else folder
+            except (OSError, RuntimeError):
+                resolved = folder
+            if resolved in seen or not folder.is_dir():
+                continue
+            seen.add(resolved)
+            try:
+                entries = sorted(folder.iterdir(), key=lambda item: item.name.casefold())
+            except OSError:
+                continue
+            for item in entries:
+                if not item.is_file() or item.name.lower().endswith((".crdownload", ".tmp", ".part")):
+                    continue
+                normalized = item.name.casefold().replace("-", "_").replace(".", "_")
+                suffix = item.suffix.casefold()
+                if llm is None and suffix in {".gguf", ".safetensors", ".bin"} and "qwen3" in normalized and "vl" in normalized:
+                    llm = item.resolve()
+                if vae is None and suffix == ".safetensors" and "qwen_image_2_1_vae" in normalized:
+                    vae = item.resolve()
+                if llm is not None and vae is not None:
+                    return llm, vae
+        return llm, vae
+
     def _find_flux_aux_files(self, model: Path) -> tuple[Path | None, Path | None, Path | None]:
         def explicit_file(raw: str, label: str) -> Path | None:
             if not raw:
@@ -568,16 +617,26 @@ class LocalImageEngine:
     ) -> list[str]:
         clip_l, t5xxl, vae = aux_files
         is_flux = self.is_flux_model(model)
+        is_qwen_image = self.is_qwen_image_model(model)
+        uses_diffusion_model = is_flux or is_qwen_image
         cmd = [
             str(binary),
-            *(["--diffusion-model", str(model)] if is_flux else ["-m", str(model)]),
+            *(["--diffusion-model", str(model)] if uses_diffusion_model else ["-m", str(model)]),
             "-p", prompt,
             "--steps", str(self.steps),
             "--cfg-scale", f"{self.cfg_scale:g}",
             "-W", str(api_w), "-H", str(api_h),
             "-s", str(seed), "-o", str(raw_out),
         ]
-        if is_flux:
+        if is_qwen_image:
+            # Qwen Image 2.1 uses Qwen3-VL as its language conditioner, not CLIP/T5.
+            if t5xxl:
+                cmd.extend(["--llm", str(t5xxl)])
+            if vae:
+                cmd.extend(["--vae", str(vae)])
+            if self.negative_prompt:
+                cmd.extend(["-n", self.negative_prompt])
+        elif is_flux:
             for flag, path_obj in (("--clip_l", clip_l), ("--t5xxl", t5xxl), ("--vae", vae)):
                 if path_obj:
                     cmd.extend([flag, str(path_obj)])
@@ -742,25 +801,38 @@ class LocalImageEngine:
         binary = self.resolve_binary()
         model = self.resolve_model()
 
-        flux_missing: list[str] = []
+        missing_components: list[str] = []
         aux_files: tuple[Path | None, Path | None, Path | None] = (None, None, None)
-        if model is not None and self.is_flux_model(model):
+        is_qwen_image = self.is_qwen_image_model(model)
+        is_flux = self.is_flux_model(model)
+        if model is not None and is_qwen_image:
+            qwen_llm, qwen_vae = self._find_qwen_aux_files(model)
+            # Preserve the existing triple contract: slot 2 is Qwen3-VL for Qwen,
+            # T5 for FLUX. The command builder maps the slot by detected family.
+            aux_files = (None, qwen_llm, qwen_vae)
+            if not qwen_llm:
+                missing_components.append("Qwen3VL-8B-Instruct GGUF/SafeTensors (--llm, поле «Текстовый энкодер»)")
+            if not qwen_vae:
+                missing_components.append("qwen_image_2.1_vae_bf16.safetensors (--vae)")
+            if missing_components and log_cb:
+                log_cb("[QWEN IMAGE ERR] Не найдены обязательные компоненты Qwen Image 2.1: " + ", ".join(missing_components))
+        elif model is not None and is_flux:
             aux_files = self._find_flux_aux_files(model)
             clip_l, t5xxl, vae = aux_files
             if not clip_l:
-                flux_missing.append("clip_l.safetensors (--clip_l)")
+                missing_components.append("clip_l.safetensors (--clip_l)")
             if not t5xxl:
-                flux_missing.append("t5xxl_*.gguf / .safetensors (--t5xxl)")
+                missing_components.append("t5xxl_*.gguf / .safetensors (--t5xxl)")
             if not vae:
-                flux_missing.append("ae.safetensors (--vae)")
-            if flux_missing and log_cb:
-                log_cb("[FLUX ERR] Не найдены компоненты FLUX: " + ", ".join(flux_missing))
+                missing_components.append("ae.safetensors (--vae)")
+            if missing_components and log_cb:
+                log_cb("[FLUX ERR] Не найдены компоненты FLUX: " + ", ".join(missing_components))
 
         last_exit_code: int | None = None
         last_output_tail = ""
         last_failure = "Движок не вернул диагностические данные"
         last_failure_is_gpu_oom = False
-        if binary is not None and model is not None and not flux_missing:
+        if binary is not None and model is not None and not missing_components:
             if progress_cb:
                 progress_cb(4.0, "Подготовка входных параметров")
             raw_out = output_path.with_name(f"{output_path.stem}_raw.png")
@@ -772,7 +844,7 @@ class LocalImageEngine:
             if init_image_path is not None and init_image_path.is_file() and prep_init is None:
                 return output_path, "Не удалось подготовить исходное изображение; редактирование остановлено без перехода к генерации с нуля", False, seed, "init_image_prepare_failed"
             mode_lbl = "Auto" if self.compute_backend == "auto" else self.compute_backend
-            arch_lbl = "FLUX" if self.is_flux_model(model) else "SD"
+            arch_lbl = "Qwen Image 2.1" if is_qwen_image else ("FLUX" if is_flux else "SD")
             op_lbl = "EDIT" if is_edit_mode else ("IMG2IMG" if prep_init else "GEN")
             str_lbl = f" str={strength:.2f}" if prep_init else ""
             if log_cb:
@@ -784,6 +856,11 @@ class LocalImageEngine:
             opt_levels = [1, 0] if (self.vae_tiling or self.clip_on_cpu or self.vae_on_cpu or self.flash_attn) else [0]
             try:
                 supported_options = self._supported_engine_options(binary)
+                capability_report = inspect_engine_capabilities("stable-diffusion.cpp", self._engine_help_text)
+                if log_cb:
+                    caps = capability_report.get("capabilities", {})
+                    enabled_caps = ", ".join(key for key, enabled in caps.items() if enabled) or "engine-managed defaults"
+                    log_cb(f"[RUNTIME] Engine capabilities verified from this sd-cli help: {enabled_caps}.")
                 binary_backend_evidence = detect_backend_evidence(self._engine_help_text, source="engine-help")
                 advertised_backend_choices = parse_backend_option_choices(self._engine_help_text)
                 backend_resolution = resolve_engine_backend_request(
@@ -801,6 +878,17 @@ class LocalImageEngine:
                         f"requested: {backend_resolution['requestedBackend']}; "
                         f"build evidence: {detected_label}. {backend_resolution['reason']}"
                     )
+                    if is_qwen_image:
+                        qwen_llm = aux_files[1]
+                        qwen_vae = aux_files[2]
+                        log_cb(
+                            "[COMPONENTS] Qwen Image 2.1 mapping: "
+                            f"--diffusion-model={model.name}; "
+                            f"--llm={qwen_llm.name if qwen_llm else 'missing'}; "
+                            f"--vae={qwen_vae.name if qwen_vae else 'missing'}. CLIP is not used."
+                        )
+                    if is_qwen_image and "--offload-to-cpu" not in supported_options:
+                        log_cb("[QWEN IMAGE WARN] Engine help does not advertise --offload-to-cpu; loading may exceed available VRAM.")
                 # Apply only memory controls explicitly advertised by the selected engine.
                 # A zero value means automatic engine budgeting; never invent unsupported flags.
                 max_vram_budget = (
@@ -855,80 +943,114 @@ class LocalImageEngine:
                         if attempt_init is None:
                             return output_path, "Не удалось подготовить исходное изображение для уменьшенного разрешения; редактирование остановлено", False, seed, "init_image_prepare_failed"
                     for lvl in opt_levels:
+                        retry_less_optimized = False
                         if not self.wait_if_paused():
                             return output_path, "Отменено пользователем", False, seed, "cancelled"
-                        raw_out.unlink(missing_ok=True)
-                        cmd = self._build_cmd(
-                            binary, model, prompt, render_w, render_h, seed, raw_out, aux_files,
-                            init_img=attempt_init, strength=strength, opt_level=lvl,
-                            max_vram_budget_gib=max_vram_budget,
-                            max_vram_reserve_gib=max_vram_reserve,
-                            max_ram_gib=max_ram_budget,
-                            offload_to_cpu=(size_index > 0 and "--offload-to-cpu" in supported_options),
-                            backend_args=backend_args,
+                        base_offload = (is_qwen_image and "--offload-to-cpu" in supported_options) or (size_index > 0 and "--offload-to-cpu" in supported_options)
+                        can_retry_offload = "--offload-to-cpu" in supported_options and not base_offload
+                        # CPU-only execution is a last-resort path for Auto mode,
+                        # and only when this exact engine help advertises CPU as a
+                        # valid backend choice. Explicit user backend preferences
+                        # are never silently overridden.
+                        can_retry_cpu_backend = (
+                            self.compute_backend == "auto"
+                            and "--backend" in supported_options
+                            and "cpu" in advertised_backend_choices
                         )
-                        rc, out_tail, stop_reason = self._run_streaming_proc(cmd, binary.parent, log_cb=log_cb, progress_cb=progress_cb)
-                        last_exit_code = rc
-                        last_output_tail = out_tail[-1800:]
-                        runtime_backend_evidence = detect_backend_evidence(out_tail, source="generation-output")
-                        if log_cb and runtime_backend_evidence:
-                            observed = ", ".join(sorted({item["backendId"] for item in runtime_backend_evidence}))
-                            log_cb(f"[BACKEND] Runtime output contains backend marker(s): {observed}. This is observed evidence, not a standalone benchmark.")
-                        last_failure = f"sd-cli завершился с кодом {rc}"
-                        last_failure_is_gpu_oom = False
-                        if stop_reason in ("cancelled", "paused"):
-                            return output_path, ("На паузе" if stop_reason == "paused" else "Отменено"), False, seed, stop_reason
-
-                        if rc == 0 and raw_out.is_file() and raw_out.stat().st_size > 2048:
-                            if progress_cb:
-                                progress_cb(96.5, f"Масштабирование в {width}x{height}")
-                            self._fit_to_target(raw_out, width, height).save(output_path, format="PNG")
-                            if progress_cb:
-                                progress_cb(100.0, "Кадр готов")
-                            observed_backends = sorted({item["backendId"] for item in runtime_backend_evidence})
-                            src_label = f"{binary.name} / {observed_backends[0]}" if len(observed_backends) == 1 else f"{binary.name} / engine default"
-                            if used_fallback_size is not None:
-                                if event_cb:
-                                    event_cb("imageVramFallbackSuccess", render_w, render_h)
-                                elif log_cb:
-                                    log_cb(
-                                        f"[VRAM FALLBACK SUCCESS] Image generated at {render_w}x{render_h} "
-                                        f"and resized to {width}x{height}."
-                                    )
-                                src_label += f" / VRAM fallback {render_w}x{render_h} -> {width}x{height}"
-                            return output_path, src_label, True, seed, "ok"
-
-                        if _is_gpu_memory_error(out_tail):
-                            last_failure_is_gpu_oom = True
-                            tried = ", ".join(f"{w}x{h}" for w, h in attempted_sizes)
-                            last_failure = (
-                                "Недостаточно видеопамяти для выбранного разрешения. "
-                                f"Проверены внутренние размеры: {tried}. "
-                                "Уменьшите разрешение или используйте более лёгкую/квантованную модель."
+                        offload_attempt = 0
+                        cpu_backend_attempt = 0
+                        while True:
+                            raw_out.unlink(missing_ok=True)
+                            use_cpu_offload = not bool(cpu_backend_attempt) and (base_offload or bool(offload_attempt))
+                            active_backend_args = ["--backend", "cpu"] if cpu_backend_attempt else backend_args
+                            cmd = self._build_cmd(
+                                binary, model, prompt, render_w, render_h, seed, raw_out, aux_files,
+                                init_img=attempt_init, strength=strength, opt_level=lvl,
+                                max_vram_budget_gib=max_vram_budget,
+                                max_vram_reserve_gib=max_vram_reserve,
+                                max_ram_gib=max_ram_budget,
+                                offload_to_cpu=use_cpu_offload,
+                                backend_args=active_backend_args,
                             )
-                            if size_index < len(render_sizes) - 1:
-                                retry_at_smaller_size = True
+                            if log_cb and offload_attempt:
+                                log_cb(f"[RUNTIME RETRY] GPU allocation failed at {render_w}x{render_h}; retrying the same resolution with the engine-advertised CPU offload option. Quality and requested dimensions are unchanged.")
+                            if log_cb and cpu_backend_attempt:
+                                log_cb(f"[RUNTIME RETRY] GPU and CPU-offload placement could not fit at {render_w}x{render_h}; retrying the same resolution on the engine-advertised CPU backend. This may be slower; quality and requested dimensions are unchanged.")
+                            rc, out_tail, stop_reason = self._run_streaming_proc(cmd, binary.parent, log_cb=log_cb, progress_cb=progress_cb)
+                            last_exit_code = rc
+                            last_output_tail = out_tail[-1800:]
+                            runtime_backend_evidence = detect_backend_evidence(out_tail, source="generation-output")
+                            if log_cb and runtime_backend_evidence:
+                                observed = ", ".join(sorted({item["backendId"] for item in runtime_backend_evidence}))
+                                log_cb(f"[BACKEND] Runtime output contains backend marker(s): {observed}. This is observed evidence, not a standalone benchmark.")
+                            last_failure = f"sd-cli завершился с кодом {rc}"
+                            last_failure_is_gpu_oom = False
+                            if stop_reason in ("cancelled", "paused"):
+                                return output_path, ("На паузе" if stop_reason == "paused" else "Отменено"), False, seed, stop_reason
+
+                            if rc == 0 and raw_out.is_file() and raw_out.stat().st_size > 2048:
+                                if progress_cb:
+                                    progress_cb(96.5, f"Масштабирование в {width}x{height}")
+                                self._fit_to_target(raw_out, width, height).save(output_path, format="PNG")
+                                if progress_cb:
+                                    progress_cb(100.0, "Кадр готов")
+                                observed_backends = sorted({item["backendId"] for item in runtime_backend_evidence})
+                                src_label = f"{binary.name} / {observed_backends[0]}" if len(observed_backends) == 1 else f"{binary.name} / engine default"
+                                if used_fallback_size is not None:
+                                    if event_cb:
+                                        event_cb("imageVramFallbackSuccess", render_w, render_h)
+                                    elif log_cb:
+                                        log_cb(
+                                            f"[VRAM FALLBACK SUCCESS] Image generated at {render_w}x{render_h} "
+                                            f"and resized to {width}x{height}."
+                                        )
+                                    src_label += f" / VRAM fallback {render_w}x{render_h} -> {width}x{height}"
+                                elif offload_attempt and log_cb:
+                                    log_cb("[RUNTIME RETRY SUCCESS] Original resolution succeeded using the engine's CPU offload path.")
+                                if cpu_backend_attempt:
+                                    if log_cb:
+                                        log_cb("[RUNTIME RETRY SUCCESS] Original resolution succeeded using the engine's CPU backend.")
+                                    src_label += " / CPU backend fallback"
+                                return output_path, src_label, True, seed, "ok"
+
+                            if _is_gpu_memory_error(out_tail):
+                                last_failure_is_gpu_oom = True
+                                tried = ", ".join(f"{w}x{h}" for w, h in attempted_sizes)
+                                last_failure = (
+                                    "Недостаточно видеопамяти для выбранного разрешения. "
+                                    f"Проверены внутренние размеры: {tried}. "
+                                    "Уменьшите разрешение или используйте более лёгкую/квантованную модель."
+                                )
+                                if can_retry_offload and offload_attempt == 0:
+                                    offload_attempt = 1
+                                    continue
+                                if can_retry_cpu_backend and cpu_backend_attempt == 0:
+                                    cpu_backend_attempt = 1
+                                    continue
+                                if size_index < len(render_sizes) - 1:
+                                    retry_at_smaller_size = True
                                 break
 
-                        low_tail = out_tail.casefold()
-                        if any(m in low_tail for m in ("unknown argument", "unrecognized option", "invalid option", "invalid parameter")):
-                            if prep_init is not None and ("--init-img" in low_tail or "--strength" in low_tail):
-                                # Never claim an edit/reference succeeded if this sd-cli build
-                                # does not support image-to-image inputs. A text-only retry would
-                                # silently discard the user's source image.
+                            low_tail = out_tail.casefold()
+                            if any(m in low_tail for m in ("unknown argument", "unrecognized option", "invalid option", "invalid parameter")):
+                                if prep_init is not None and ("--init-img" in low_tail or "--strength" in low_tail):
+                                    if log_cb:
+                                        log_cb("[IMG2IMG ERR] Текущая сборка sd-cli не поддерживает необходимые параметры исходного изображения; запрос остановлен без text-to-image fallback.")
+                                    return output_path, "Движок не поддерживает редактирование/референс с исходным изображением", False, seed, "unsupported_img2img"
+                                if lvl > 0:
+                                    retry_less_optimized = True
+                                    break
+
+                            if out_tail:
+                                if not last_failure_is_gpu_oom:
+                                    last_failure = f"{last_failure}. Вывод движка: {out_tail[-900:]}"
                                 if log_cb:
-                                    log_cb("[IMG2IMG ERR] Текущая сборка sd-cli не поддерживает необходимые параметры исходного изображения; запрос остановлен без text-to-image fallback.")
-                                return output_path, "Движок не поддерживает редактирование/референс с исходным изображением", False, seed, "unsupported_img2img"
-                            if lvl > 0:
-                                continue
-
-                        if out_tail:
-                            if not last_failure_is_gpu_oom:
-                                last_failure = f"{last_failure}. Вывод движка: {out_tail[-900:]}"
-                            if log_cb:
-                                log_cb(f"[RENDER ERR] {out_tail[-900:]}")
-                        break
-
+                                    log_cb(f"[RENDER ERR] {out_tail[-900:]}")
+                            break
+                        if retry_at_smaller_size or not retry_less_optimized:
+                            break
+                        # Only an engine-rejected optional flag permits retrying with
+                        # the less aggressive command profile. Other failures stop.
                     if retry_at_smaller_size:
                         continue
                     break
@@ -954,8 +1076,9 @@ class LocalImageEngine:
                 missing_parts.append(f"не найден поддерживаемый файл модели по указанному пути: {self.model_path}")
             else:
                 missing_parts.append(f"не найден файл модели (проверьте {self.base_dir / 'models'})")
-        if flux_missing:
-            missing_parts.append("не хватает файлов FLUX: " + ", ".join(flux_missing))
+        if missing_components:
+            family = "Qwen Image 2.1" if is_qwen_image else "FLUX"
+            missing_parts.append(f"не хватает обязательных компонентов {family}: " + ", ".join(missing_components))
 
         # Do not place a diagnostic placeholder in the output directory: it can be
         # mistaken for a generated image by users and downstream dataset tools.

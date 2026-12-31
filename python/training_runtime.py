@@ -43,7 +43,7 @@ LEGACY_PGM_DIR = Path.home() / "ASKOZERO" / "PGM"
 def safe_name(value: str) -> str:
     """Normalize a model display name for use as an adapter directory."""
     normalized = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip()).strip("._-")
-    return (normalized or "qwen_lora")[:64]
+    return (normalized or "trained_adapter")[:64]
 
 
 def get_current_date_str() -> str:
@@ -1131,7 +1131,7 @@ def inspect_training_python(
     """Inspect package metadata in the selected environment; never installs or mutates packages."""
     native = ("torch", "transformers", "peft", "safetensors", "accelerate") if native_requirements else ()
     required = tuple(dict.fromkeys((*native, *extra_required)))
-    result: dict = {"path": python_executable, "available": False, "version": "", "packages": {}, "cuda": False, "cudaDevices": [], "torchBackend": "cpu", "acceleratorAvailable": False, "computeBackends": [{"id": "cpu", "available": True, "selectable": True, "deviceApi": "cpu", "devices": []}], "cpuThreads": 0, "error": ""}
+    result: dict = {"path": python_executable, "available": False, "version": "", "packages": {}, "cuda": False, "cudaDevices": [], "acceleratorDevices": [], "defaultDevice": "cpu", "torchBackend": "cpu", "acceleratorAvailable": False, "computeBackends": [{"id": "cpu", "available": True, "selectable": True, "deviceApi": "cpu", "devices": []}], "cpuThreads": 0, "error": ""}
     if not python_executable:
         result["error"] = "No Python interpreter was found for model training."
         return result
@@ -1148,7 +1148,7 @@ def inspect_training_python(
         "    try: version = importlib.metadata.version(name) if present else ''",
         "    except Exception: version = 'present'",
         "    packages[name] = {'available': present, 'version': version}",
-        "torch_report = {'torchBackend':'cpu','acceleratorAvailable':False,'computeBackends':[{'id':'cpu','available':True,'selectable':True,'deviceApi':'cpu','devices':[]}],'cuda':False,'cudaDevices':[]}; threads = 0",
+        "torch_report = {'torchBackend':'cpu','acceleratorAvailable':False,'computeBackends':[{'id':'cpu','available':True,'selectable':True,'deviceApi':'cpu','devices':[]}],'cuda':False,'cudaDevices':[],'acceleratorDevices':[],'defaultDevice':'cpu'}; threads = 0",
     ]
     if native_requirements:
         probe_lines.extend([
@@ -1256,9 +1256,9 @@ def inspect_native_training_engine(
         else:
             model["error"] = "Local model folder does not contain config.json."
     elif base_model:
-        model["error"] = "Native Trainer v1 currently requires a local Hugging Face model folder."
+        model["error"] = "The built-in trainer requires a supported local model folder."
     else:
-        model["error"] = "Select a local Hugging Face model folder."
+        model["error"] = "Select a local model folder."
     dataset = inspect_training_dataset(dataset_path) if dataset_path.strip() else {"exists": False, "valid": False, "examples": 0, "invalid": 0, "format": "unknown", "error": "Choose a JSON or JSONL dataset, or create a test dataset."}
     model_supported = model.get("modelType", "").lower() == "qwen2"
     trainer_available = False
@@ -1266,7 +1266,7 @@ def inspect_native_training_engine(
     try:
         trainer_available = resolve_native_training_entrypoint().is_file()
         if not trainer_available:
-            trainer_error = "ASKOZERO Native Trainer entrypoint is not a file."
+            trainer_error = "ASKOZERO built-in training entrypoint is not a file."
     except (OSError, RuntimeError) as exc:
         trainer_error = str(exc)
     ready = bool(
@@ -1276,16 +1276,16 @@ def inspect_native_training_engine(
         and dataset.get("valid")
         and trainer_available
     )
-    device = "cuda:0" if environment.get("acceleratorAvailable", environment.get("cuda")) else "cpu"
+    device = str(environment.get("defaultDevice") or ("cuda:0" if environment.get("acceleratorAvailable", environment.get("cuda")) else "cpu"))
     details = (
-        "Ready for local Qwen2 LoRA training."
+        "Ready for built-in adapter-based text-model training."
         if ready else
         f"Native Trainer runtime is unavailable: {trainer_error}"
         if not trainer_available else
         "Check the selected Python environment, local model and required packages."
     )
     return {
-        "id": "asko-native-lora-v1", "name": "ASKOZERO Native Trainer", "kind": "native", "protocol": "internal.v1",
+        "id": "asko-native-lora-v1", "name": "ASKOZERO Built-in Training Engine", "kind": "native", "protocol": "internal.v1",
         "ready": ready, "methods": ["LoRA"], "qlora": False, "resume": True,
         "environment": environment, "model": model, "dataset": dataset, "device": device,
         "trainerAvailable": trainer_available,
@@ -1538,7 +1538,7 @@ class ModelTrainingLauncher:
     def _launch_native_training(self, settings: dict, log_cb=None) -> int:
         model_path = str(settings.get("base_model", "")).strip()
         if not model_path:
-            raise ValueError("Select a local Hugging Face model folder before training.")
+            raise ValueError("Select a local model folder before training.")
         epochs = int(settings.get("epochs", 1))
         max_seq_len = int(settings.get("max_seq_len", 256))
         batch_size = int(settings.get("batch_size", 1))
@@ -1577,36 +1577,51 @@ class ModelTrainingLauncher:
         if not model_info.get("ready"):
             raise RuntimeError(model_info.get("model", {}).get("error") or model_info.get("details") or "Native Trainer cannot use this model.")
         if str(settings.get("method", "LoRA")).casefold() != "lora":
-            raise ValueError("ASKOZERO Native Trainer v1 currently supports LoRA only. Select an external engine for other methods.")
+            raise ValueError("The built-in trainer supports only its declared adapter-based method. Select an engine that declares support for other methods.")
         optimizer = str(settings.get("optimizer", "auto")).strip().lower()
         if optimizer not in {"", "auto", "adamw", "adamw_torch"}:
-            raise ValueError("ASKOZERO Native Trainer v1 supports AdamW only; select Auto/AdamW or an external engine.")
+            raise ValueError("The built-in trainer supports its configured optimizer only; select Auto or use an engine that declares another optimizer.")
         requested_device = str(settings.get("device") or "").strip().lower()
         if not requested_device:
             requested_device = "cpu" if settings.get("cpu", False) else "auto"
-        accelerator_devices = environment.get("cudaDevices") if isinstance(environment.get("cudaDevices"), list) else []
+        accelerator_devices = environment.get("acceleratorDevices") if isinstance(environment.get("acceleratorDevices"), list) else []
+        if not accelerator_devices:
+            accelerator_devices = environment.get("cudaDevices") if isinstance(environment.get("cudaDevices"), list) else []
         torch_backend = str(environment.get("torchBackend") or "cpu")
-        if requested_device == "auto":
-            requested_device = "cuda:0" if environment.get("acceleratorAvailable", environment.get("cuda")) and accelerator_devices else "cpu"
+        if requested_device in ("", "auto", "default"):
+            requested_device = str(environment.get("defaultDevice") or ("cuda:0" if environment.get("acceleratorAvailable", environment.get("cuda")) and accelerator_devices else "cpu"))
         if requested_device == "cuda":
-            requested_device = "cuda:0"
+            requested_device = str(environment.get("defaultDevice") or "cuda:0")
         if requested_device == "cpu":
             pass
-        elif requested_device.startswith(("cuda:", "rocm_hip:", "hip:", "rocm:")):
+        elif requested_device.startswith(("cuda:", "rocm_hip:", "hip:", "rocm:", "xpu:")):
             try:
-                selected_cuda_index = int(requested_device.split(":", 1)[1])
+                selected_index = int(requested_device.split(":", 1)[1])
             except ValueError as exc:
                 raise ValueError(f"Invalid accelerator device selection: {requested_device}.") from exc
-            if not environment.get("acceleratorAvailable", environment.get("cuda")) or not any(int(item.get("index", -1)) == selected_cuda_index for item in accelerator_devices if isinstance(item, dict)):
+            requested_prefix = requested_device.split(":", 1)[0]
+            requested_backend = "rocm_hip" if requested_prefix in ("rocm_hip", "hip", "rocm") else "xpu" if requested_prefix == "xpu" else None
+            def device_matches(item: dict) -> bool:
+                if not isinstance(item, dict) or int(item.get("index", -1)) != selected_index:
+                    return False
+                item_backend = str(item.get("backendId") or torch_backend)
+                item_api = str(item.get("deviceApi") or ("cuda" if item_backend in ("cuda", "rocm_hip", "unknown_accelerator") else item_backend))
+                if requested_backend == "rocm_hip":
+                    return item_backend == "rocm_hip" and item_api == "cuda"
+                if requested_backend == "xpu":
+                    return item_backend == "xpu" and item_api == "xpu"
+                return item_api == "cuda" and item_backend in ("cuda", "rocm_hip", "unknown_accelerator")
+            selected = next((item for item in accelerator_devices if device_matches(item)), None)
+            if not environment.get("acceleratorAvailable", environment.get("cuda")) or selected is None:
                 raise RuntimeError(f"Selected accelerator device {requested_device} is not available in the chosen Python environment.")
-            if requested_device.startswith(("rocm_hip:", "hip:", "rocm:")) and torch_backend != "rocm_hip":
-                raise RuntimeError("ROCm/HIP was selected, but the selected Python environment is not a ROCm/HIP build.")
-            if requested_device.startswith("cuda:") and torch_backend not in ("cuda", "rocm_hip", "unknown_accelerator"):
-                raise RuntimeError("CUDA was selected, but the selected Python environment does not expose a compatible PyTorch accelerator.")
-            # Native Trainer uses torch.cuda device strings for both CUDA and ROCm/HIP.
-            requested_device = f"cuda:{selected_cuda_index}"
+            if requested_backend == "xpu":
+                requested_device = f"xpu:{selected_index}"
+            elif requested_backend == "rocm_hip":
+                requested_device = f"cuda:{selected_index}"
+            else:
+                requested_device = f"cuda:{selected_index}"
         else:
-            raise ValueError(f"Unsupported Native Trainer device selection: {requested_device}. This trainer supports Auto, CPU, CUDA and ROCm/HIP through the detected PyTorch runtime.")
+            raise ValueError(f"Unsupported Native Trainer device selection: {requested_device}. This trainer supports Auto, CPU and the detected PyTorch CUDA/ROCm or XPU APIs.")
         cpu_threads = int(settings.get("cpu_threads", 0) or 0)
         if not 0 <= cpu_threads <= 256:
             raise ValueError("CPU thread count must be between 0 (automatic) and 256.")
@@ -1741,7 +1756,7 @@ class ModelTrainingLauncher:
             if method_value.casefold() == "qlora":
                 qlora_flag = next((flag for flag in ("--qlora", "--use-qlora", "--load-in-4bit") if cli_flag_takes_value(source, flag) is False), None)
                 if not qlora_flag:
-                    raise ValueError("Legacy external script does not declare a QLoRA flag.")
+                    raise ValueError("The selected external script does not declare a compatible quantized-mode flag.")
                 cmd.append(qlora_flag)
             if optimizer_value.casefold() != "auto":
                 choices = cli_flag_choices(source, "--optimizer")

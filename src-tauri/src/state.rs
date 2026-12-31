@@ -13,6 +13,12 @@ pub struct ProcessControl {
 #[derive(Default)]
 pub struct AppState {
     pub managed_llama_servers: Arc<Mutex<HashMap<String, tokio::process::Child>>>,
+    /// Local ACE-Step API child processes started and owned by ASKOZERO.
+    pub managed_audio_servers: Arc<Mutex<HashMap<String, tokio::process::Child>>>,
+    /// Canonical local 5Hz LM checkpoint path loaded by each ASKOZERO-managed ACE-Step endpoint.
+    /// A path (rather than a boolean) lets the coordinator restart the server when the user
+    /// changes the selected LM folder, while preserving external endpoints untouched.
+    pub managed_audio_lm_models: Arc<Mutex<HashMap<String, String>>>,
     /// Opt-in, single-instance telemetry worker. It runs only while the Monitoring tab is open.
     pub system_monitor_worker: Arc<Mutex<Option<tokio::process::Child>>>,
     /// Profiles for which this app has created the local llama-server process.
@@ -26,6 +32,8 @@ pub struct AppState {
     pub chat_history_save_lock: Arc<Mutex<()>>,
     pub cancel_tokens: Arc<Mutex<HashMap<String, ProcessControl>>>,
     pub chat_cancel_tokens: Arc<Mutex<HashMap<String, oneshot::Sender<()>>>>,
+    /// Serializes only local GPU-bound chat/image inference. Remote chat and CPU-only profiles bypass it.
+    pub gpu_runtime_gate: Arc<Mutex<()>>,
     pub journal_cache: Arc<Mutex<Vec<JournalEntry>>>,
     pub qa_events: Arc<Mutex<Vec<QaEvent>>>,
     pub observed_external_endpoints: Arc<Mutex<HashSet<String>>>,

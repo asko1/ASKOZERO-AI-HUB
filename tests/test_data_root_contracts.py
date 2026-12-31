@@ -161,7 +161,9 @@ class DataRootContracts(unittest.TestCase):
         helper = self.lib[self.lib.index("fn prepare_selected_runtime_directories") : self.lib.index("fn files_are_identical")]
         for variable in ("TEMP", "TMP", "TMPDIR", "XDG_CACHE_HOME", "HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "HF_DATASETS_CACHE", "HF_MODULES_CACHE", "HF_ASSETS_CACHE", "TRANSFORMERS_CACHE", "DIFFUSERS_CACHE", "TORCH_HOME", "TORCHINDUCTOR_CACHE_DIR", "TORCH_EXTENSIONS_DIR", "TRITON_CACHE_DIR", "NUMBA_CACHE_DIR", "CUPY_CACHE_DIR", "CUDA_CACHE_PATH", "SENTENCE_TRANSFORMERS_HOME", "PYTHONPYCACHEPREFIX", "MPLCONFIGDIR", "YOLO_CONFIG_DIR", "PIP_CACHE_DIR", "UV_CACHE_DIR"):
             self.assertIn(f'("{variable}",', helper)
-        self.assertIn('cache.join("huggingface")', helper)
+        self.assertIn('cache.join("model-repositories")', helper)
+        self.assertIn('legacy_model_repositories.is_dir()', helper)
+        self.assertNotIn('create_dir_all(legacy_model_repositories)', helper)
         self.assertIn('cache.join("torch")', helper)
 
     def test_legacy_default_workspace_is_rebased_after_user_selects_new_root(self):

@@ -139,6 +139,17 @@ def test_primary_generation_actions_are_protected_from_rust_unwinds():
     assert "protect_native_command(get_hardware_inventory_inner()).await" in hardware
 
 
+def test_gpu_queue_wait_and_cancellation_cleanup_stay_inside_panic_boundary():
+    lib = (ROOT / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+    for signature in ("async fn chat_stream(", "async fn deep_synthesis("):
+        body = _rust_function(lib, signature)
+        protected = body.index("let result = protect_native_command(async {")
+        queue_wait = body.index("tokio::select!", protected)
+        cleanup = body.index("unregister_request_cancellation", protected)
+        assert protected < queue_wait < cleanup, signature
+        assert body.count("unregister_request_cancellation") == 1, signature
+
+
 def test_rust_panic_boundary_has_runtime_regression_coverage():
     lib = (ROOT / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
     boundary = _rust_function(lib, "async fn protect_native_command<")

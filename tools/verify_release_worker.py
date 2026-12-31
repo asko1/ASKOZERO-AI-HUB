@@ -101,8 +101,16 @@ def verify(worker: Path, training_python: Path) -> None:
     engine = payload.get("engine")
     if not isinstance(engine, dict):
         raise RuntimeError("Frozen Worker returned capabilities without an engine object.")
-    if engine.get("kind") != "native" or engine.get("name") != "ASKOZERO Native Trainer":
-        raise RuntimeError("Frozen Worker did not resolve ASKOZERO Native Trainer.")
+
+    # The display name is intentionally user-facing and has changed to
+    # "ASKOZERO Built-in Training Engine". It is not a stable release contract.
+    # Validate the immutable engine ID plus its native kind and resolved entrypoint.
+    if engine.get("kind") != "native" or engine.get("id") != "asko-native-lora-v1":
+        raise RuntimeError(
+            "Frozen Worker did not resolve the built-in native training engine "
+            f"(expected id=asko-native-lora-v1, kind=native; got "
+            f"id={engine.get('id')!r}, kind={engine.get('kind')!r})."
+        )
     if engine.get("trainerAvailable") is not True:
         raise RuntimeError("Frozen Worker cannot resolve the bundled Native Trainer entrypoint.")
     if payload.get("methodChoices") != ["LoRA"]:
@@ -115,7 +123,7 @@ def verify(worker: Path, training_python: Path) -> None:
     print(f"Native Trainer entrypoint: {trainer.resolve()}")
     print(f"Compute backend registry: {backend_registry.resolve()}")
     print("Protocol: askozero.worker v1 · inspect-pipeline -> capabilities")
-    print("Engine: ASKOZERO Native Trainer")
+    print(f"Engine: {engine.get('name') or 'ASKOZERO Built-in Training Engine'} ({engine.get('id')})")
     print("Methods: LoRA | Optimizer: AdamW")
 
 

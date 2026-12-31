@@ -61,9 +61,9 @@ pub(crate) fn validate_cache_directory(workspace: &Path) -> Result<PathBuf, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        canonical_file_inside_roots, existing_directory_without_symlink, validate_cache_directory,
-    };
+    use super::{canonical_file_inside_roots, existing_directory_without_symlink};
+    #[cfg(unix)]
+    use super::validate_cache_directory;
     use std::{fs, path::PathBuf};
     use uuid::Uuid;
 

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Generate every user-facing release description from release_manifest.json."""
 from __future__ import annotations
 
@@ -178,7 +178,7 @@ def generated_files(m: dict) -> dict[Path, str]:
         f"- `{m['installer_filename']}` — single Windows x64 NSIS installer.",
         "- `SHA256SUMS.txt` — SHA-256 checksum for the installer.",
         "",
-        "The installer is published only after the release pipeline silently installs it into a temporary directory and validates the installed Worker, bundled CPython runtime, Native LoRA Trainer, compute backend registry, LoRA helper and branded icon.",
+        "The installer is published only after the release pipeline silently installs it into a temporary directory and validates the installed Worker, bundled CPython runtime, built-in training engine, compute backend registry, adapter utility and branded icon.",
         "",
         "Rust, Cargo, Node.js, MSVC and NSIS are build-time tools. The app-local Python runtime for the built-in trainer is included. ML packages are prepared automatically in the selected data workspace on first compatibility check; no system Python or sibling training_env is required. User-selected models, datasets and application data are not bundled into this installer.",
     ])
@@ -208,7 +208,7 @@ def generated_files(m: dict) -> dict[Path, str]:
         "- `BUILD_TEST.bat` is a developer-only validation command; it is not part of the end-user installer.",
         "- `BUILD_RELEASE.bat` builds the frozen Worker and frontend, runs validation, creates one NSIS Setup, silently installs that exact Setup into an isolated temporary folder, and verifies the installed Worker protocol before publishing.",
         "- Release output: `release\\windows-x64\\" + str(m["installer_filename"]) + "` and `release\\windows-x64\\SHA256SUMS.txt` only.",
-        "- The release build is blocked if the Worker, app-local CPython 3.13.17 runtime, Native LoRA Trainer, compute backend registry, LoRA adapter utility or branded icon is missing from the installed package.",
+        "- The release build is blocked if the Worker, app-local CPython 3.13.17 runtime, built-in training engine, compute backend registry, adapter utility or branded icon is missing from the installed package.",
         "- After the Setup smoke test passes, generated Rust, frontend and PyInstaller intermediates are cleaned. Source, `node_modules` and user data are kept. Native training uses an app-managed runtime under the selected data workspace; a sibling `training_env` is not required.",
         "",
         "`index.html`, `BUILD_TEST.bat`, `BUILD_RELEASE.bat` and other developer files remain source-only. START_ASKOZERO_WITH_DIAGNOSTICS.bat/.ps1 are developer-only startup-recovery tools; they are not included in the installer because they are useful when the application window cannot open. A Portable ZIP and a separate downloadable app EXE are not produced.",
@@ -254,7 +254,7 @@ def generated_files(m: dict) -> dict[Path, str]:
         "3. Read the short agreement, choose the application folder with Browse, and select Install.",
         "4. Setup installs the application and its local Runtime Worker, checks the required files, and creates the Start menu/desktop shortcuts.",
         "5. Start ASKOZERO. On first launch, choose a separate folder for ASKOZERO data. Do not select the application installation folder or a folder inside it.",
-        "6. Models, datasets, LoRA/checkpoints and generated files stay in the data folder you choose. Uninstall removes program files only and does not delete that folder.",
+        "6. Models, datasets, trained adapters/checkpoints and generated files stay in the data folder you choose. Uninstall removes program files only and does not delete that folder.",
         "",
         "Rust, Cargo, Rustup, Node.js, Python, Visual Studio, NSIS and command-line steps are not required on an end-user PC. The installer is built and validated by the Windows GitHub Actions workflow. If WebView2 is missing or outdated, Setup silently repairs it using the embedded Microsoft bootstrapper; that uncommon repair path requires internet access.",
         "",
@@ -303,12 +303,9 @@ def main() -> int:
         return 1
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
 
-# Build 115 source-tree hygiene: generated metadata must not recreate obsolete
-# root-level update guides that look like end-user installation instructions.
-if __name__ == "__main__":
+def finalize_project_docs() -> None:
+    """Apply maintainer-only documentation hygiene after manifest generation."""
     root = Path(__file__).resolve().parents[1]
     for obsolete in root.glob("*_UPDATE_INSTRUCTIONS.txt"):
         obsolete.unlink(missing_ok=True)
@@ -324,15 +321,26 @@ if __name__ == "__main__":
             encoding="utf-8",
         )
     current_runtime_note = (
-        "The built-in Qwen2 LoRA trainer uses the Python runtime bundled with ASKOZERO. "
+        "The built-in text-model trainer uses the private Python runtime bundled with ASKOZERO. "
         "Pinned ML packages are prepared automatically under the selected data workspace on first compatibility check; "
-        "no system Python or sibling training_env is required."
+        "no system Python or separate training environment is required. The exact model architectures and methods "
+        "available are confirmed by the in-app compatibility check."
     )
-    for relative in ("README.md", "docs/BUILD_WIN.md", "docs/GITHUB_PUBLISH.md", "GITHUB_RELEASE_BODY.md"):
+    for relative in ("README.md", "docs/BUILD_WIN.md", "docs/GITHUB_PUBLISH.md"):
         target = root / relative
         if not target.is_file():
             continue
         content = target.read_text(encoding="utf-8-sig")
         content = re.sub(r"BUILD\d+(?:_R\d+)?_UPDATE_INSTRUCTIONS\.txt", "docs/development/BUILD_AND_RELEASE.md", content)
         content = "\n".join(current_runtime_note if "training_env" in line else line for line in content.splitlines()) + "\n"
+        content = content.replace("Native LoRA Trainer", "built-in training engine")
+        content = content.replace("Native Qwen2 LoRA packages", "built-in training packages")
+        content = content.replace("Native LoRA workflow", "built-in training workflow")
         target.write_text(content, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    status = main()
+    if status == 0 and "--write" in sys.argv:
+        finalize_project_docs()
+    raise SystemExit(status)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline PEFT LoRA adapter export and safe CPU merge utilities for ASKOZERO."""
+"""Offline model-adapter export and safe CPU merge utilities for ASKOZERO."""
 from __future__ import annotations
 
 import argparse
@@ -36,24 +36,24 @@ def _resolve_dir(value: str, label: str) -> Path:
 
 def _safe_stem(value: str) -> str:
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip()).strip("._-")
-    return (stem or "lora_adapter")[:80]
+    return (stem or "model_adapter")[:80]
 
 
 def _adapter_inventory(adapter_dir: Path) -> dict[str, Any]:
     config_path = adapter_dir / "adapter_config.json"
     if not config_path.is_file():
-        raise FileNotFoundError(f"Не найден adapter_config.json: {config_path}")
+        raise FileNotFoundError(f"Не найдена конфигурация адаптера: {config_path}")
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Не удалось прочитать конфигурацию адаптера: {exc}") from exc
     weights = next((adapter_dir / name for name in ADAPTER_WEIGHT_NAMES if (adapter_dir / name).is_file()), None)
     if weights is None:
-        raise FileNotFoundError("Не найден adapter_model.safetensors или adapter_model.bin.")
+        raise FileNotFoundError("Не найден файл весов адаптера поддерживаемого формата.")
     if str(config.get("peft_type", "LORA")).upper() not in {"LORA", "ADALORA", "DORA"}:
-        raise ValueError(f"Тип PEFT-адаптера не поддерживается для этого действия: {config.get('peft_type')}")
+        raise ValueError(f"Тип адаптера не поддерживается для этого действия: {config.get('peft_type')}")
     if weights.suffix.lower() not in {".safetensors", ".bin"}:
-        raise ValueError("Ожидается PEFT SafeTensors/BIN адаптер. GGUF-адаптер используется непосредственно llama.cpp.")
+        raise ValueError("Ожидается адаптер в формате SafeTensors/BIN. GGUF-адаптер используется непосредственно llama.cpp.")
     if weights.stat().st_size <= 0:
         raise ValueError("Файл весов адаптера пуст.")
     return {"config": config, "configPath": config_path, "weightsPath": weights}
@@ -132,7 +132,7 @@ def merge_adapter(adapter_path: str, base_model: str, output_parent: str) -> dic
     parent = _resolve_dir(output_parent, "папка результата")
     inventory = _adapter_inventory(adapter_dir)
     if not any((model_dir / name).is_file() for name in ("config.json",)):
-        raise FileNotFoundError("Базовая модель должна быть локальной папкой Hugging Face с config.json. GGUF напрямую объединить этой операцией нельзя.")
+        raise FileNotFoundError("Базовая модель должна быть локальной папкой с поддерживаемым config.json. GGUF напрямую объединить этой операцией нельзя.")
     base_hint = str(inventory["config"].get("base_model_name_or_path") or "").strip()
     # PEFT records either a model directory name or an absolute Windows/POSIX path.
     # Split both separator styles so validation behaves consistently on every host.
@@ -184,7 +184,7 @@ def merge_adapter(adapter_path: str, base_model: str, output_parent: str) -> dic
             str(model_dir), local_files_only=True, trust_remote_code=False,
             low_cpu_mem_usage=True, torch_dtype="auto", device_map={"": "cpu"},
         )
-        _emit("stage", message="Подключение и объединение LoRA-адаптера...")
+        _emit("stage", message="Подключение и объединение адаптера модели...")
         adapted = PeftModel.from_pretrained(base, str(adapter_dir), local_files_only=True, is_trainable=False)
         merged = adapted.merge_and_unload(safe_merge=True)
         _emit("stage", message="Сохранение объединённой модели в новую папку...")
@@ -206,7 +206,7 @@ def merge_adapter(adapter_path: str, base_model: str, output_parent: str) -> dic
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="ASKOZERO offline LoRA adapter utilities")
+    parser = argparse.ArgumentParser(description="ASKOZERO offline model-adapter utilities")
     sub = parser.add_subparsers(dest="operation", required=True)
     export_parser = sub.add_parser("export")
     export_parser.add_argument("--adapter-path", required=True)

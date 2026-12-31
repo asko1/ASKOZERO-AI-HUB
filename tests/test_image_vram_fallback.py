@@ -111,7 +111,7 @@ class ImageVramFallbackTests(unittest.TestCase):
         self.assertEqual(engine.vram_reserve_gib, 0.0)
         self.assertEqual(engine.ram_limit_gib, 0.0)
 
-    def test_gpu_oom_retries_lower_resolution_and_upscales_to_requested_size(self):
+    def test_gpu_oom_retries_same_resolution_with_cpu_offload_before_lower_resolution(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             binary = root / "sd-cli.exe"
@@ -161,15 +161,187 @@ class ImageVramFallbackTests(unittest.TestCase):
 
             self.assertTrue(result[2], result[1])
             self.assertEqual(result[4], "ok")
-            self.assertEqual(run_sizes, [(1024, 1024), (768, 768)])
+            self.assertEqual(run_sizes, [(1024, 1024), (1024, 1024)])
             self.assertEqual(commands[0][3], 6.5, "the positive managed budget must reach sd-cli")
             self.assertFalse(commands[0][2])
-            self.assertTrue(commands[1][2], "CPU weight offload should be enabled after GPU OOM")
+            self.assertTrue(commands[1][2], "CPU weight offload should be enabled before sacrificing resolution")
             self.assertEqual(commands[1][3], 6.5)
             self.assertTrue(any("managed GPU memory budget: 6.5 GiB" in line for line in logs))
-            self.assertEqual(events, [("imageVramFallback", 768, 768), ("imageVramFallbackSuccess", 768, 768)])
+            self.assertTrue(any("same resolution with the engine-advertised CPU offload" in line for line in logs))
+            self.assertEqual(events, [])
             with Image.open(output) as generated:
                 self.assertEqual(generated.size, (1024, 1024))
+
+
+    def test_auto_mode_retries_cpu_backend_at_same_resolution_after_gpu_and_offload_oom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "sd-cli.exe"
+            model = root / "model.safetensors"
+            binary.touch()
+            model.touch()
+            engine = LocalVulkanEngine(root)
+            engine.resolve_binary = lambda: binary
+            engine.resolve_model = lambda: model
+            engine.vae_tiling = False
+            engine.clip_on_cpu = False
+            engine.vae_on_cpu = False
+            engine.flash_attn = False
+            engine._supported_engine_options = lambda _binary: frozenset({"--backend", "--offload-to-cpu"})
+            engine._engine_help_text = "Options:\n  --backend {cpu,vulkan} Select execution backend\n  --offload-to-cpu Place weights in host RAM\n"
+
+            commands: list[dict[str, object]] = []
+            attempts = 0
+            logs: list[str] = []
+
+            def fake_build_cmd(_binary, _model, _prompt, width, height, _seed, raw_out, _aux_files, **kwargs):
+                commands.append({
+                    "width": width,
+                    "height": height,
+                    "offload": bool(kwargs.get("offload_to_cpu")),
+                    "backend_args": list(kwargs.get("backend_args") or []),
+                    "raw_out": raw_out,
+                })
+                return [str(_binary), str(width), str(height), str(raw_out)]
+
+            def fake_run(cmd, _cwd, **_kwargs):
+                nonlocal attempts
+                attempts += 1
+                raw_path = Path(cmd[3])
+                if attempts < 3:
+                    return 1, "vk::Device::allocateMemory: ErrorOutOfDeviceMemory", "completed"
+                width, height = int(cmd[1]), int(cmd[2])
+                raw_path.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (width, height), (32, 96, 160)).save(raw_path, format="PNG")
+                return 0, "image saved successfully", "completed"
+
+            engine._build_cmd = fake_build_cmd
+            engine._run_streaming_proc = fake_run
+            output = root / "Generated" / "result.png"
+            result = engine.generate("test", output, width=1024, height=1024, fixed_seed=123, log_cb=logs.append)
+
+            self.assertTrue(result[2], result[1])
+            self.assertEqual(result[4], "ok")
+            self.assertEqual([(item["width"], item["height"]) for item in commands], [(1024, 1024)] * 3)
+            self.assertEqual(commands[0]["backend_args"], [])
+            self.assertTrue(commands[1]["offload"])
+            self.assertEqual(commands[1]["backend_args"], [])
+            self.assertFalse(commands[2]["offload"])
+            self.assertEqual(commands[2]["backend_args"], ["--backend", "cpu"])
+            self.assertIn("/ CPU backend fallback", result[1])
+            self.assertTrue(any("engine-advertised CPU backend" in line for line in logs))
+            with Image.open(output) as generated:
+                self.assertEqual(generated.size, (1024, 1024))
+
+    def test_explicit_backend_is_never_overridden_by_automatic_cpu_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "sd-cli.exe"
+            model = root / "model.safetensors"
+            binary.touch()
+            model.touch()
+            engine = LocalVulkanEngine(root)
+            engine.configure(compute_backend="vulkan")
+            engine.resolve_binary = lambda: binary
+            engine.resolve_model = lambda: model
+            engine.vae_tiling = False
+            engine.clip_on_cpu = False
+            engine.vae_on_cpu = False
+            engine.flash_attn = False
+            engine._supported_engine_options = lambda _binary: frozenset({"--backend", "--offload-to-cpu"})
+            engine._engine_help_text = "Options:\n  --backend {cpu,vulkan} Select execution backend\n  --offload-to-cpu Place weights in host RAM\n"
+
+            commands: list[dict[str, object]] = []
+            attempts = 0
+
+            def fake_build_cmd(_binary, _model, _prompt, width, height, _seed, raw_out, _aux_files, **kwargs):
+                commands.append({
+                    "width": width,
+                    "height": height,
+                    "offload": bool(kwargs.get("offload_to_cpu")),
+                    "backend_args": list(kwargs.get("backend_args") or []),
+                })
+                return [str(_binary), str(width), str(height), str(raw_out)]
+
+            def fake_run(cmd, _cwd, **_kwargs):
+                nonlocal attempts
+                attempts += 1
+                raw_path = Path(cmd[3])
+                if attempts < 3:
+                    return 1, "vk::Device::allocateMemory: ErrorOutOfDeviceMemory", "completed"
+                width, height = int(cmd[1]), int(cmd[2])
+                raw_path.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (width, height), (80, 40, 20)).save(raw_path, format="PNG")
+                return 0, "image saved successfully", "completed"
+
+            engine._build_cmd = fake_build_cmd
+            engine._run_streaming_proc = fake_run
+            result = engine.generate("test", root / "Generated" / "result.png", width=1024, height=1024, fixed_seed=123)
+
+            self.assertTrue(result[2], result[1])
+            self.assertEqual(result[4], "ok")
+            self.assertEqual(commands[0]["backend_args"], ["--backend", "vulkan"])
+            self.assertEqual(commands[1]["backend_args"], ["--backend", "vulkan"])
+            self.assertTrue(commands[1]["offload"])
+            self.assertTrue(all(item["backend_args"] != ["--backend", "cpu"] for item in commands))
+            self.assertGreaterEqual(len(commands), 3)
+            self.assertTrue(all(item["width"] <= 1024 and item["height"] <= 1024 for item in commands))
+
+
+    def test_auto_mode_does_not_force_cpu_backend_when_binary_does_not_advertise_cpu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "sd-cli.exe"
+            model = root / "model.safetensors"
+            binary.touch()
+            model.touch()
+            engine = LocalVulkanEngine(root)
+            engine.resolve_binary = lambda: binary
+            engine.resolve_model = lambda: model
+            engine.vae_tiling = False
+            engine.clip_on_cpu = False
+            engine.vae_on_cpu = False
+            engine.flash_attn = False
+            engine._supported_engine_options = lambda _binary: frozenset({"--backend", "--offload-to-cpu"})
+            engine._engine_help_text = "Options:\n  --backend {vulkan} Select execution backend\n  --offload-to-cpu Place weights in host RAM\n"
+
+            commands: list[dict[str, object]] = []
+            attempts = 0
+            logs: list[str] = []
+
+            def fake_build_cmd(_binary, _model, _prompt, width, height, _seed, raw_out, _aux_files, **kwargs):
+                commands.append({
+                    "width": width,
+                    "height": height,
+                    "offload": bool(kwargs.get("offload_to_cpu")),
+                    "backend_args": list(kwargs.get("backend_args") or []),
+                })
+                return [str(_binary), str(width), str(height), str(raw_out)]
+
+            def fake_run(cmd, _cwd, **_kwargs):
+                nonlocal attempts
+                attempts += 1
+                raw_path = Path(cmd[3])
+                if attempts < 3:
+                    return 1, "vk::Device::allocateMemory: ErrorOutOfDeviceMemory", "completed"
+                width, height = int(cmd[1]), int(cmd[2])
+                raw_path.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (width, height), (80, 120, 40)).save(raw_path, format="PNG")
+                return 0, "image saved successfully", "completed"
+
+            engine._build_cmd = fake_build_cmd
+            engine._run_streaming_proc = fake_run
+            result = engine.generate("test", root / "Generated" / "result.png", width=1024, height=1024, fixed_seed=123, log_cb=logs.append)
+
+            self.assertTrue(result[2], result[1])
+            self.assertEqual(result[4], "ok")
+            self.assertEqual(commands[0]["backend_args"], [])
+            self.assertEqual(commands[1]["backend_args"], [])
+            self.assertTrue(commands[1]["offload"])
+            self.assertTrue(all(item["backend_args"] != ["--backend", "cpu"] for item in commands))
+            self.assertEqual(commands[-1]["width"], 768)
+            self.assertTrue(any("resizing the final file to 1024x1024" in line for line in logs))
+            self.assertFalse(any("engine-advertised CPU backend" in line for line in logs))
 
     def test_non_gpu_failure_does_not_trigger_resolution_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:

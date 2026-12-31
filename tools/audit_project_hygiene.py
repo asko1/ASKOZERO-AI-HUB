@@ -154,15 +154,18 @@ def main() -> int:
     branded_icon = ROOT / "src-tauri" / "icons" / "icon.ico"
     if not branded_icon.is_file():
         errors.append("The branded multi-resolution Windows ICO source is missing")
-    icon_target = resources.get("icons/icon.ico") if isinstance(resources, dict) else None
-    if icon_target != "icons/ASKOZERO.ico":
-        errors.append("Tauri resource map must install the branded ICO as icons/ASKOZERO.ico below $RESOURCE")
+    bundle_icons = tauri.get("bundle", {}).get("icon", [])
+    build_script = (ROOT / "src-tauri" / "build.rs").read_text(encoding="utf-8")
+    if "icons/icon.ico" not in bundle_icons or '.window_icon_path("icons/icon.ico")' not in build_script:
+        errors.append("Windows executable must embed the branded multi-resolution ICO as its single runtime icon source")
+    if isinstance(resources, dict) and any(str(target).replace("\\", "/") == "icons/ASKOZERO.ico" for target in resources.values()):
+        errors.append("Duplicate runtime ICO copy must not be installed; Shell and shortcuts use the embedded EXE icon")
     icon_hook_path = ROOT / "src-tauri" / "nsis" / "installer-hooks.nsh"
     if icon_hook_path.is_file():
         icon_hook = icon_hook_path.read_text(encoding="utf-8-sig")
-        expected_nsis_path = "$INSTDIR\\" + str(icon_target).replace("/", "\\")
-        if expected_nsis_path not in icon_hook:
-            errors.append("NSIS shortcut icon path does not match Tauri $RESOURCE mapping: " + expected_nsis_path)
+        expected_exe_icon = '"$INSTDIR\\${MAINBINARYNAME}.exe" 0'
+        if expected_exe_icon not in icon_hook:
+            errors.append("NSIS shortcuts must source their icon from the main executable's embedded PE resource")
     else:
         errors.append("NSIS installer icon hook is missing")
 

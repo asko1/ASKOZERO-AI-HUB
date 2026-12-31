@@ -4,7 +4,7 @@ use crate::process_tree::ProcessTreeGuard;
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{io::{Read, Seek, SeekFrom}, path::{Path, PathBuf}, process::Stdio, sync::atomic::{AtomicBool, AtomicU64, Ordering}};
+use std::{io::{Read, Seek, SeekFrom}, path::{Path, PathBuf}, process::Stdio, sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering}}};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, process::Command, sync::oneshot};
 use uuid::Uuid;
@@ -34,6 +34,12 @@ pub struct ImageGenerationRequest {
     pub settings: ImageSettings,
 }
 
+fn default_audio_task_type() -> String { "text2music".into() }
+fn default_audio_format() -> String { "wav".into() }
+fn default_audio_inference_steps() -> u32 { 8 }
+fn default_audio_repainting_end() -> f64 { -1.0 }
+fn default_audio_cover_strength() -> f64 { 1.0 }
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioGenerationRequest {
@@ -42,6 +48,32 @@ pub struct AudioGenerationRequest {
     pub prompt: String,
     pub duration: u32,
     pub settings: crate::config::AudioSettings,
+    #[serde(default = "default_audio_task_type")]
+    pub task_type: String,
+    #[serde(default)]
+    pub lyrics: String,
+    #[serde(default)]
+    pub source_audio_path: String,
+    #[serde(default)]
+    pub reference_audio_path: String,
+    #[serde(default)]
+    pub track_name: String,
+    #[serde(default)]
+    pub track_classes: Vec<String>,
+    #[serde(default)]
+    pub thinking: bool,
+    #[serde(default)]
+    pub bpm: u32,
+    #[serde(default = "default_audio_inference_steps")]
+    pub inference_steps: u32,
+    #[serde(default)]
+    pub repainting_start: f64,
+    #[serde(default = "default_audio_repainting_end")]
+    pub repainting_end: f64,
+    #[serde(default = "default_audio_cover_strength")]
+    pub cover_strength: f64,
+    #[serde(default = "default_audio_format")]
+    pub audio_format: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -905,6 +937,37 @@ pub async fn start_worker_task(
     args: Vec<String>,
     working_dir: PathBuf,
 ) -> Result<String, String> {
+    start_worker_task_with_gpu_guard(app, state, task_type, python, args, working_dir, None).await
+}
+
+/// Start a locally hosted workflow task under the shared local-GPU coordinator.
+/// Remote workflow endpoints deliberately bypass this gate because their compute
+/// and memory are owned by the remote server, not by the user's machine.
+async fn start_local_gpu_workflow_task(
+    app: AppHandle,
+    state: &AppState,
+    task_type: &str,
+    python: &str,
+    args: Vec<String>,
+    working_dir: PathBuf,
+) -> Result<String, String> {
+    let gpu_guard = state.gpu_runtime_gate.clone().lock_owned().await;
+    let config = state.config.read().await.clone();
+    if let Err(error) = suspend_managed_gpu_servers_for_media(&app, state, &config.profiles).await {
+        return Err(crate::error::command_error_with_detail(crate::error::AppErrorCode::ProcessFailed, &error));
+    }
+    start_worker_task_with_gpu_guard(app, state, task_type, python, args, working_dir, Some(gpu_guard)).await
+}
+
+async fn start_worker_task_with_gpu_guard(
+    app: AppHandle,
+    state: &AppState,
+    task_type: &str,
+    python: &str,
+    args: Vec<String>,
+    working_dir: PathBuf,
+    gpu_guard: Option<tokio::sync::OwnedMutexGuard<()>>,
+) -> Result<String, String> {
     let task_id = Uuid::new_v4().simple().to_string();
     emit_worker_status(&app, &task_id, task_type, &task_id, WorkerLifecycleStatus::Starting, None, None, None, None);
     let (program, prefix_args) = match worker_command_parts(&app, python) {
@@ -1072,6 +1135,10 @@ pub async fn start_worker_task(
     let task_id_worker_status = task_id.clone();
     let task_type_worker_status = task_type.to_string();
     tokio::spawn(async move {
+        // The owned guard lives until the complete Worker process tree has exited.
+        // It is intentionally held in the existing task monitor: no extra thread,
+        // background service, or permanent resource poller is needed.
+        let _gpu_guard = gpu_guard;
         let mut lines = BufReader::new(stdout).lines();
         let mut canceled = false;
         let mut cancellation_cleanup_error: Option<String> = None;
@@ -1549,7 +1616,488 @@ async fn inspect_llama_help(executable: &Path) -> Result<String, String> {
 
 fn is_loopback_host(host: &str) -> bool {
     let normalized = host.trim().trim_start_matches('[').trim_end_matches(']');
-    normalized.eq_ignore_ascii_case("localhost") || normalized == "127.0.0.1" || normalized == "::1"
+    normalized.eq_ignore_ascii_case("localhost")
+        || normalized.to_ascii_lowercase().ends_with(".localhost")
+        || normalized == "127.0.0.1"
+        || normalized == "::1"
+}
+
+/// Returns true only for a local inference endpoint that is likely to occupy GPU memory.
+/// Remote endpoints and explicitly CPU-only local profiles do not block Media Studio.
+pub fn profile_uses_local_gpu(profile: &crate::config::ModelProfile) -> bool {
+    if profile.compute_device.trim().eq_ignore_ascii_case("cpu") {
+        return false;
+    }
+    if profile.provider_id.eq_ignore_ascii_case("llama_cpp") && profile.gpu_layers == 0 {
+        return false;
+    }
+    let Ok(base) = url::Url::parse(profile.base_url.trim()) else { return false; };
+    base.host_str().is_some_and(is_loopback_host)
+}
+
+/// Temporarily unload only ASKOZERO-owned local llama-server children before a
+/// local media task. The next local chat request may start the configured profile again.
+async fn suspend_managed_llama_servers_for_media(
+    app: &AppHandle,
+    state: &AppState,
+    profiles: &[crate::config::ModelProfile],
+) -> Result<usize, String> {
+    let mut stopped = 0usize;
+    for profile in profiles {
+        if !profile.provider_id.eq_ignore_ascii_case("llama_cpp")
+            || !profile.server_auto_start
+            || !profile_uses_local_gpu(profile)
+        {
+            continue;
+        }
+        let child = state.managed_llama_servers.lock().await.remove(&profile.id);
+        let Some(mut child) = child else { continue; };
+        if let Err(error) = child.kill().await {
+            let still_running = child.try_wait().ok().flatten().is_none();
+            if still_running {
+                state.managed_llama_servers.lock().await.insert(profile.id.clone(), child);
+                return Err(format!(
+                    "Не удалось временно освободить GPU: управляемый llama-server профиля «{}» не остановлен: {error}",
+                    profile.name
+                ));
+            }
+        }
+        let _ = child.wait().await;
+        // Keep managed_llama_profile_ids intact. This is a temporary resource
+        // unload, not a user Stop action; ensure_profile_server may restart it.
+        stopped = stopped.saturating_add(1);
+        record_event(
+            app,
+            state,
+            "runtime",
+            "info",
+            "managed_server_temporarily_unloaded",
+            format!(
+                "Управляемый llama-server профиля «{}» временно выгружен перед локальной media-задачей для освобождения видеопамяти. Он запустится снова при следующем локальном запросе, если автозапуск включён.",
+                profile.name
+            ),
+        ).await;
+    }
+    Ok(stopped)
+}
+
+/// Stops one ACE-Step child owned by ASKOZERO. The LM state is cleared only
+/// after the child has actually exited, so a failed stop never loses lifecycle metadata.
+async fn stop_managed_audio_endpoint(
+    app: &AppHandle,
+    state: &AppState,
+    endpoint: &str,
+    reason: &str,
+) -> Result<bool, String> {
+    let child = state.managed_audio_servers.lock().await.remove(endpoint);
+    let Some(mut child) = child else { return Ok(false); };
+    if let Err(error) = child.kill().await {
+        let still_running = child.try_wait().ok().flatten().is_none();
+        if still_running {
+            state.managed_audio_servers.lock().await.insert(endpoint.to_string(), child);
+            return Err(format!("Не удалось остановить управляемый ACE-Step ({endpoint}): {error}"));
+        }
+    }
+    let _ = child.wait().await;
+    state.managed_audio_lm_models.lock().await.remove(endpoint);
+    record_event(
+        app,
+        state,
+        "runtime",
+        "info",
+        "managed_audio_server_temporarily_unloaded",
+        format!("Управляемый локальный ACE-Step API ({endpoint}) временно остановлен: {reason}. Он запустится снова при следующей аудиозадаче."),
+    ).await;
+    Ok(true)
+}
+
+/// Stops only local ACE-Step API children created and owned by ASKOZERO.
+/// External ACE-Step/ComfyUI servers are never inspected beyond normal HTTP requests.
+pub async fn suspend_managed_audio_server_for_gpu_task(
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<usize, String> {
+    let endpoints = state.managed_audio_servers.lock().await.keys().cloned().collect::<Vec<_>>();
+    let mut stopped = 0usize;
+    for endpoint in endpoints {
+        if stop_managed_audio_endpoint(
+            app, state, &endpoint, "освобождение видеопамяти для локальной GPU-задачи",
+        ).await? {
+            stopped = stopped.saturating_add(1);
+        }
+    }
+    Ok(stopped)
+}
+
+/// Shared local-GPU media handoff. Stops only child processes owned by ASKOZERO.
+pub async fn suspend_managed_gpu_servers_for_media(
+    app: &AppHandle,
+    state: &AppState,
+    profiles: &[crate::config::ModelProfile],
+) -> Result<usize, String> {
+    let llama = suspend_managed_llama_servers_for_media(app, state, profiles).await?;
+    let audio = suspend_managed_audio_server_for_gpu_task(app, state).await?;
+    Ok(llama.saturating_add(audio))
+}
+
+fn directory_has_entries(path: &Path) -> bool {
+    std::fs::read_dir(path).ok().and_then(|mut entries| entries.next()).is_some()
+}
+
+/// ACE-Step's API resolves model identifiers under `<engine>/checkpoints` and
+/// calls its downloader when a directory is absent. Accept only real local
+/// checkpoint directories so an app-managed launch never silently downloads
+/// model weights from Hugging Face/ModelScope.
+fn resolve_ace_step_checkpoint(
+    checkpoints: &Path,
+    configured: &str,
+    default_name: Option<&str>,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let configured = configured.trim();
+    let candidate = if configured.is_empty() {
+        let Some(default_name) = default_name else {
+            return Err(format!("Для {label} выберите локальную папку модели в checkpoints. ASKOZERO не скачивает веса автоматически."));
+        };
+        checkpoints.join(default_name)
+    } else {
+        let value = PathBuf::from(configured);
+        if value.is_absolute() { value } else { checkpoints.join(value) }
+    };
+    let checkpoints_root = checkpoints.canonicalize().map_err(|_| format!(
+        "В установке ACE-Step не найдена папка checkpoints: {}. Установите модели и VAE локально.",
+        checkpoints.display()
+    ))?;
+    let resolved = candidate.canonicalize().map_err(|_| format!(
+        "Не найдена локальная папка {label}: {}. Поместите её в {}. Автоматическое скачивание отключено.",
+        candidate.display(), checkpoints_root.display()
+    ))?;
+    if !resolved.starts_with(&checkpoints_root) {
+        return Err(format!(
+            "Папка {label} должна находиться внутри {}. Это необходимо, чтобы ACE-Step использовал локальные веса без попыток скачать их заново.",
+            checkpoints_root.display()
+        ));
+    }
+    if !resolved.is_dir() || !directory_has_entries(&resolved) {
+        return Err(format!(
+            "Папка {label} пуста или не является каталогом: {}. Выберите папку с установленными весами.",
+            resolved.display()
+        ));
+    }
+    Ok(resolved)
+}
+
+fn resolve_ace_step_lm_path(settings: &crate::config::AudioSettings) -> Result<PathBuf, String> {
+    let root = PathBuf::from(settings.engine_root.trim());
+    if settings.engine_root.trim().is_empty() || !root.is_dir() {
+        return Err("Укажите существующую папку установленного ACE-Step, чтобы проверить локальную 5Hz LM.".into());
+    }
+    resolve_ace_step_checkpoint(&root.join("checkpoints"), &settings.lm_model, None, "5Hz LM")
+}
+
+fn resolve_ace_step_python(settings: &crate::config::AudioSettings, root: &Path) -> Result<PathBuf, String> {
+    if !settings.python_executable.trim().is_empty() {
+        let configured = PathBuf::from(settings.python_executable.trim());
+        if configured.is_file() { return Ok(configured); }
+        return Err(format!("Не найден Python ACE-Step: {}", configured.display()));
+    }
+    let candidates = [
+        root.join(".venv/Scripts/python.exe"),
+        root.join("venv/Scripts/python.exe"),
+        root.join(".venv/bin/python"),
+        root.join("venv/bin/python"),
+        root.join(".venv/bin/python3"),
+        root.join("venv/bin/python3"),
+    ];
+    candidates.into_iter().find(|candidate| candidate.is_file()).ok_or_else(||
+        "Не найден Python в .venv/venv ACE-Step. Укажите интерпретатор Python из среды установленного движка.".into()
+    )
+}
+
+fn audio_api_endpoint(base: &url::Url, path: &str) -> Result<url::Url, String> {
+    let mut endpoint = base.clone();
+    let base_path = endpoint.path().trim_end_matches('/');
+    endpoint.set_path(&format!("{base_path}/{path}"));
+    endpoint.set_query(None);
+    endpoint.set_fragment(None);
+    Ok(endpoint)
+}
+
+async fn probe_ace_step_health(base: &url::Url, api_key: Option<&str>, timeout: std::time::Duration) -> bool {
+    let Ok(client) = reqwest::Client::builder()
+        .connect_timeout(timeout.min(std::time::Duration::from_secs(2)))
+        .timeout(timeout)
+        .build() else { return false; };
+    let Ok(url) = audio_api_endpoint(base, "health") else { return false; };
+    let mut request = client.get(url);
+    if let Some(key) = api_key.filter(|value| !value.is_empty()) {
+        request = request.bearer_auth(key);
+    }
+    let Ok(response) = request.send().await else { return false; };
+    if !response.status().is_success() { return false; }
+    let Ok(payload) = response.json::<Value>().await else { return false; };
+    payload.get("data").and_then(|data| data.get("status")).and_then(Value::as_str)
+        .is_some_and(|status| status.eq_ignore_ascii_case("ok"))
+        && payload.get("data").and_then(|data| data.get("service")).and_then(Value::as_str)
+            .is_some_and(|service| service.to_ascii_lowercase().contains("ace-step"))
+}
+
+/// Starts the user's separately installed ACE-Step API only for a loopback endpoint.
+/// The server runs in offline mode: if local model weights are missing it fails visibly
+/// instead of downloading them. A healthy existing API remains externally owned.
+async fn ensure_managed_ace_step_server(
+    app: &AppHandle,
+    state: &AppState,
+    settings: &crate::config::AudioSettings,
+    base: &url::Url,
+    initialize_lm: bool,
+) -> Result<bool, String> {
+    let host = base.host_str().ok_or_else(|| "В URL ACE-Step не указан адрес сервера".to_string())?;
+    if !is_loopback_host(host) { return Ok(false); }
+    let endpoint_key = base.as_str().trim_end_matches('/').to_ascii_lowercase();
+    let api_key = if settings.api_key_env.trim().is_empty() {
+        None
+    } else {
+        Some(std::env::var(settings.api_key_env.trim()).map_err(|_| format!(
+            "Переменная окружения {} не задана; локальный ACE-Step не может пройти авторизацию.",
+            settings.api_key_env.trim()
+        ))?)
+    };
+
+    if probe_ace_step_health(base, api_key.as_deref(), std::time::Duration::from_secs(3)).await {
+        // A healthy external API is left entirely alone. For our own process,
+        // restart only when Thinking is newly requested but the 5Hz LM was not
+        // loaded at launch; the API does not hot-swap that model safely.
+        let (is_managed, stale_child) = {
+            let mut managed = state.managed_audio_servers.lock().await;
+            match managed.get_mut(&endpoint_key) {
+                Some(child) => match child.try_wait() {
+                    Ok(None) => (true, false),
+                    Ok(Some(_)) | Err(_) => { managed.remove(&endpoint_key); (false, true) }
+                },
+                None => (false, false),
+            }
+        };
+        if stale_child {
+            state.managed_audio_lm_models.lock().await.remove(&endpoint_key);
+        }
+        // A different application may have taken over the port after our child
+        // exited. A healthy endpoint is external unless our own child is alive.
+        if !is_managed { return Ok(false); }
+        let desired_lm_path = if initialize_lm {
+            Some(resolve_ace_step_lm_path(settings)?.to_string_lossy().to_string())
+        } else { None };
+        let loaded_lm_path = state.managed_audio_lm_models.lock().await.get(&endpoint_key).cloned();
+        if initialize_lm && loaded_lm_path.as_deref() != desired_lm_path.as_deref() {
+            stop_managed_audio_endpoint(
+                app, state, &endpoint_key,
+                "для режима Thinking или смены 5Hz LM требуется перезапуск с выбранной локальной моделью",
+            ).await?;
+        } else {
+            return Ok(true);
+        }
+    }
+
+    // If our own server is still initializing, wait for that instance instead
+    // of reporting its occupied port as an unrelated external service.
+    let (managed_child_running, stale_child) = {
+        let mut managed = state.managed_audio_servers.lock().await;
+        match managed.get_mut(&endpoint_key) {
+            Some(child) => match child.try_wait() {
+                Ok(None) => (true, false),
+                Ok(Some(_)) | Err(_) => { managed.remove(&endpoint_key); (false, true) }
+            },
+            None => (false, false),
+        }
+    };
+    if stale_child {
+        state.managed_audio_lm_models.lock().await.remove(&endpoint_key);
+    }
+    let desired_lm_path = if initialize_lm && managed_child_running {
+        Some(resolve_ace_step_lm_path(settings)?.to_string_lossy().to_string())
+    } else { None };
+    let loaded_lm_path = state.managed_audio_lm_models.lock().await.get(&endpoint_key).cloned();
+    let restart_for_lm_change = managed_child_running && initialize_lm
+        && loaded_lm_path.as_deref() != desired_lm_path.as_deref();
+    if restart_for_lm_change {
+        stop_managed_audio_endpoint(
+            app, state, &endpoint_key,
+            "для режима Thinking или смены 5Hz LM требуется перезапуск с выбранной локальной моделью",
+        ).await?;
+    }
+    let managed_child_running = managed_child_running && !restart_for_lm_change;
+
+    if managed_child_running {
+        let ready_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            if probe_ace_step_health(base, api_key.as_deref(), std::time::Duration::from_secs(2)).await {
+                return Ok(true);
+            }
+            let (still_running, stale_child) = {
+                let mut managed = state.managed_audio_servers.lock().await;
+                match managed.get_mut(&endpoint_key) {
+                    Some(child) => match child.try_wait() {
+                        Ok(None) => (true, false),
+                        Ok(Some(_)) | Err(_) => { managed.remove(&endpoint_key); (false, true) }
+                    },
+                    None => (false, false),
+                }
+            };
+            if stale_child {
+                state.managed_audio_lm_models.lock().await.remove(&endpoint_key);
+            }
+            if !still_running { break; }
+            if tokio::time::Instant::now() >= ready_deadline {
+                return Err("Управляемый ACE-Step продолжает запускаться, но API не стал готов за 60 секунд. Проверьте журнал ace-step-api.log.".into());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+        }
+    }
+
+    let port = base.port_or_known_default().unwrap_or(8001);
+    let port_in_use = tokio::time::timeout(
+        std::time::Duration::from_millis(350),
+        tokio::net::TcpStream::connect((host, port)),
+    ).await.is_ok_and(|result| result.is_ok());
+    if port_in_use {
+        return Err(format!(
+            "Порт {port} занят, но на нём не обнаружен совместимый ACE-Step API. ASKOZERO не будет запускать второй сервер поверх неизвестного процесса. Проверьте endpoint или выберите свободный порт."
+        ));
+    }
+    if !settings.auto_start {
+        return Err("Локальный ACE-Step API недоступен, а автоматический запуск отключён. Включите «Автоматически запускать локальный движок» или запустите API вручную.".into());
+    }
+
+    let root = PathBuf::from(settings.engine_root.trim());
+    if settings.engine_root.trim().is_empty() || !root.is_dir() {
+        return Err("Укажите существующую папку отдельно установленного ACE-Step в поле «Папка движка». ASKOZERO не скачивает и не распаковывает движки самостоятельно.".into());
+    }
+    let has_package = root.join("acestep").is_dir() || root.join("src/acestep").is_dir() || root.join("pyproject.toml").is_file();
+    if !has_package {
+        return Err("В выбранной папке не обнаружена установка ACE-Step (пакет acestep или pyproject.toml). Выберите корневую папку движка.".into());
+    }
+    let python = resolve_ace_step_python(settings, &root)?;
+    let checkpoints = root.join("checkpoints");
+    let dit_path = resolve_ace_step_checkpoint(
+        &checkpoints,
+        &settings.model,
+        Some("acestep-v15-turbo"),
+        "DiT",
+    )?;
+    let _vae_path = resolve_ace_step_checkpoint(&checkpoints, "vae", None, "VAE")?;
+    let lm_path = if initialize_lm {
+        Some(resolve_ace_step_checkpoint(&checkpoints, &settings.lm_model, None, "5Hz LM")?)
+    } else {
+        None
+    };
+    let log_dir = crate::app_data_dir(app)?.join("logs");
+    std::fs::create_dir_all(&log_dir).map_err(|error| format!("Не удалось создать журнал ACE-Step: {error}"))?;
+    let log_path = log_dir.join("ace-step-api.log");
+    rotate_server_log_if_needed(&log_path)?;
+    let initial_log_bytes = std::fs::metadata(&log_path).map(|metadata| metadata.len()).unwrap_or(0);
+    let written_bytes = Arc::new(AtomicU64::new(initial_log_bytes.min(SERVER_LOG_FILE_LIMIT_BYTES)));
+    let limit_notice_written = Arc::new(AtomicBool::new(initial_log_bytes >= SERVER_LOG_FILE_LIMIT_BYTES));
+    let log_file = std::fs::OpenOptions::new().create(true).append(true).open(&log_path)
+        .map_err(|error| format!("Не удалось открыть журнал ACE-Step: {error}"))?;
+    let log_file = Arc::new(tokio::sync::Mutex::new(tokio::fs::File::from_std(log_file)));
+
+    let mut command = Command::new(&python);
+    command.arg("-m").arg("acestep.api_server")
+        .arg("--host").arg(host)
+        .arg("--port").arg(port.to_string())
+        .current_dir(&root)
+        .env("ACESTEP_API_HOST", host)
+        .env("ACESTEP_API_PORT", port.to_string())
+        .env("ACESTEP_API_WORKERS", "1")
+        .env("ACESTEP_DEVICE", "auto")
+        .env("ACESTEP_NO_INIT", "1")
+        .env("ACESTEP_CONFIG_PATH", dit_path.to_string_lossy().as_ref())
+        .env("HF_HUB_OFFLINE", "1")
+        .env("TRANSFORMERS_OFFLINE", "1")
+        .env("MODELSCOPE_OFFLINE", "1")
+        .env("HF_HUB_DISABLE_TELEMETRY", "1")
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    if let Some(lm_path) = lm_path.as_ref() {
+        command.env("ACESTEP_LM_MODEL_PATH", lm_path.to_string_lossy().as_ref())
+            .env("ACESTEP_INIT_LLM", "true");
+    } else {
+        command.env("ACESTEP_INIT_LLM", "false");
+    }
+    if let Some(key) = api_key.as_deref() { command.env("ACESTEP_API_KEY", key); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.as_std_mut().creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = command.spawn().map_err(|error| format!(
+        "Не удалось запустить локальный ACE-Step через {}: {error}", python.display()
+    ))?;
+    let pid = child.id();
+    if let Some(stdout) = child.stdout.take() {
+        tokio::spawn(drain_sanitized_server_stream(stdout, log_file.clone(), written_bytes.clone(), limit_notice_written.clone(), "stdout"));
+    }
+    if let Some(stderr) = child.stderr.take() {
+        tokio::spawn(drain_sanitized_server_stream(stderr, log_file.clone(), written_bytes.clone(), limit_notice_written.clone(), "stderr"));
+    }
+    {
+        let mut managed = state.managed_audio_servers.lock().await;
+        // A racing start request must not overwrite the already-owned child.
+        if managed.contains_key(&endpoint_key) {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        } else {
+            managed.insert(endpoint_key.clone(), child);
+            if let Some(lm_path) = lm_path.as_ref() {
+                state.managed_audio_lm_models.lock().await.insert(endpoint_key.clone(), lm_path.to_string_lossy().to_string());
+            } else {
+                state.managed_audio_lm_models.lock().await.remove(&endpoint_key);
+            }
+        }
+    }
+    record_event(app, state, "audio", "info", "managed_audio_server_starting", format!(
+        "Запускается локальный ACE-Step API (PID {}). Модели загружаются только из локальной установки; сетевое скачивание весов отключено.",
+        pid.map(|value| value.to_string()).unwrap_or_else(|| "unknown".into())
+    )).await;
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(150);
+    loop {
+        if probe_ace_step_health(base, api_key.as_deref(), std::time::Duration::from_secs(2)).await {
+            record_event(app, state, "audio", "info", "managed_audio_server_ready", "Локальный ACE-Step API готов к работе.").await;
+            return Ok(true);
+        }
+        let exited = {
+            let mut managed = state.managed_audio_servers.lock().await;
+            match managed.get_mut(&endpoint_key) {
+                Some(child) => match child.try_wait() {
+                    Ok(Some(status)) => Some(status.to_string()),
+                    Ok(None) => None,
+                    Err(error) => Some(format!("не удалось проверить процесс: {error}")),
+                },
+                None => Some("управляемый процесс был остановлен".into()),
+            }
+        };
+        if let Some(status) = exited {
+            state.managed_audio_servers.lock().await.remove(&endpoint_key);
+            state.managed_audio_lm_models.lock().await.remove(&endpoint_key);
+            let message = format!("ACE-Step завершился до готовности API ({status}). Проверьте локальные веса, зависимости и журнал: {}. В офлайн-режиме отсутствующие модели не скачиваются.", log_path.display());
+            record_event(app, state, "audio", "error", "managed_audio_server_failed", message.clone()).await;
+            return Err(message);
+        }
+        if tokio::time::Instant::now() >= deadline { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+    }
+    // On timeout terminate only the child registered above.
+    let child = state.managed_audio_servers.lock().await.remove(&endpoint_key);
+    if let Some(mut child) = child {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+    }
+    state.managed_audio_lm_models.lock().await.remove(&endpoint_key);
+    let message = format!("Истекло время запуска ACE-Step API. Проверьте журнал {}. Убедитесь, что все веса и зависимости уже установлены локально.", log_path.display());
+    record_event(app, state, "audio", "error", "managed_audio_server_timeout", message.clone()).await;
+    Err(message)
 }
 
 fn should_block_auto_restart_after_oom(oom_suspended: bool) -> bool {
@@ -2109,6 +2657,14 @@ pub async fn start_image_generation(app: AppHandle, state: &AppState, request: I
         "--vram-budget-gb".into(), settings.vram_budget_gb.clamp(0.0, 64.0).to_string(),
         "--ram-limit-gb".into(), settings.ram_limit_gb.clamp(0.0, 256.0).to_string()];
     if !request.source_image.trim().is_empty() { args.extend(["--source-image".into(), request.source_image]); }
+    // Media generation uses the same small gate as local GPU chat inference. It
+    // queues behind an active local request, then temporarily unloads only local
+    // llama-server children owned by ASKOZERO. Remote chat bypasses the gate.
+    let gpu_guard = state.gpu_runtime_gate.clone().lock_owned().await;
+    let config = state.config.read().await.clone();
+    if let Err(error) = suspend_managed_gpu_servers_for_media(&app, state, &config.profiles).await {
+        return Err(crate::error::command_error_with_detail(crate::error::AppErrorCode::ProcessFailed, &error));
+    }
     // Backend-neutral policy: Auto lets the selected engine decide. An explicit
     // backend is forwarded only as a user request; the Python adapter verifies it
     // against that exact binary before adding any CLI option.
@@ -2123,7 +2679,7 @@ pub async fn start_image_generation(app: AppHandle, state: &AppState, request: I
     if !settings.clip_on_cpu { args.push("--no-clip-cpu".into()); }
     if !settings.vae_on_cpu { args.push("--no-vae-cpu".into()); }
     if settings.flash_attn { args.push("--flash-attn".into()); }
-    start_worker_task(app, state, "image_generation", &request.python_executable, args, workspace).await
+    start_worker_task_with_gpu_guard(app, state, "image_generation", &request.python_executable, args, workspace, Some(gpu_guard)).await
 }
 
 
@@ -2188,19 +2744,47 @@ pub async fn start_video_generation(app: AppHandle, state: &AppState, request: V
         "--negative-prompt".into(), settings.negative_prompt];
     if !request.source_image.trim().is_empty() { args.extend(["--source-image".into(), request.source_image]); }
     if !request.source_video.trim().is_empty() { args.extend(["--source-video".into(), request.source_video]); }
-    start_worker_task(app, state, "video_generation", &request.python_executable, args, workspace).await
+    if local_host {
+        start_local_gpu_workflow_task(app, state, "video_generation", &request.python_executable, args, workspace).await
+    } else {
+        start_worker_task(app, state, "video_generation", &request.python_executable, args, workspace).await
+    }
+}
+
+fn validate_audio_input_file(value: &str, label: &str) -> Result<String, String> {
+    let raw = value.trim();
+    if raw.is_empty() {
+        return Err(format!("Не выбран файл: {label}"));
+    }
+    let path = PathBuf::from(raw);
+    let metadata = std::fs::metadata(&path)
+        .map_err(|error| format!("Не удалось прочитать {label} '{}': {error}", path.display()))?;
+    if !metadata.is_file() {
+        return Err(format!("{label} должен быть обычным файлом: {}", path.display()));
+    }
+    if metadata.len() > 1024 * 1024 * 1024 {
+        return Err(format!("Файл {label} превышает безопасный предел 1 ГБ"));
+    }
+    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !["wav", "mp3", "flac", "ogg", "opus", "m4a", "aac"].contains(&extension.as_str()) {
+        return Err(format!("Неподдерживаемое расширение файла {label}: .{extension}"));
+    }
+    let canonical = path.canonicalize().map_err(|error| format!("Не удалось определить путь {label}: {error}"))?;
+    Ok(canonical.to_string_lossy().to_string())
 }
 
 pub async fn start_audio_generation(app: AppHandle, state: &AppState, request: AudioGenerationRequest) -> Result<String, String> {
     if request.prompt.trim().is_empty() { return Err("Опишите музыку или аудио, которое нужно создать".into()); }
-    if !request.settings.provider_id.eq_ignore_ascii_case("workflow_api") { return Err("Для текущего аудиоадаптера поддерживается workflow server API".into()); }
+    let provider = request.settings.provider_id.trim().to_ascii_lowercase();
+    if provider != "workflow_api" && provider != "ace_step_api" {
+        return Err("Неизвестный аудиоадаптер. Выберите ACE-Step 1.5 или workflow server API".into());
+    }
     let base = url::Url::parse(request.settings.base_url.trim()).map_err(|e| format!("Некорректный URL аудио-сервера: {e}"))?;
     if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() { return Err("URL аудио-сервера должен использовать HTTP или HTTPS".into()); }
     let host = base.host_str().unwrap_or_default();
     let local = host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost") || host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false);
     if base.scheme() == "http" && !local && !request.settings.allow_insecure_http { return Err("Удалённый аудио endpoint должен использовать HTTPS. HTTP можно разрешить отдельно в параметрах.".into()); }
-    let workflow = request.settings.workflow_path.trim();
-    if workflow.is_empty() || !Path::new(workflow).is_file() { return Err("Выберите существующий workflow server API workflow с аудиовыходом".into()); }
+
     let workspace = resolve_workspace(&app, &request.workspace_dir)?;
     let output = if request.settings.output_dir.trim().is_empty() { workspace.join("Audio") } else {
         let path = PathBuf::from(request.settings.output_dir.trim());
@@ -2208,11 +2792,88 @@ pub async fn start_audio_generation(app: AppHandle, state: &AppState, request: A
     };
     std::fs::create_dir_all(&output).map_err(|e| format!("Не удалось создать папку аудио: {e}"))?;
     let task_id = Uuid::new_v4().to_string();
-    let args = vec!["audio".into(), "--task-id".into(), task_id.clone(), "--base-url".into(), request.settings.base_url,
-        "--api-key-env".into(), request.settings.api_key_env, "--workflow".into(), workflow.to_string(),
-        "--output-dir".into(), output.to_string_lossy().to_string(), "--prompt".into(), request.prompt,
-        "--duration".into(), request.duration.clamp(1, 600).to_string()];
-    start_worker_task(app, state, "audio_generation", &request.python_executable, args, workspace).await
+    let mut args = vec![
+        "audio".into(), "--task-id".into(), task_id.clone(),
+        "--base-url".into(), request.settings.base_url.clone(),
+        "--api-key-env".into(), request.settings.api_key_env.clone(),
+        "--output-dir".into(), output.to_string_lossy().to_string(),
+        "--prompt".into(), request.prompt.clone(),
+        "--duration".into(), request.duration.clamp(10, 600).to_string(),
+        "--provider".into(), provider.clone(),
+    ];
+
+    if provider == "workflow_api" {
+        let workflow = request.settings.workflow_path.trim();
+        if workflow.is_empty() || !Path::new(workflow).is_file() { return Err("Выберите существующий workflow server API workflow с аудиовыходом".into()); }
+        args.extend(["--workflow".into(), workflow.to_string()]);
+    } else {
+        let task_type = request.task_type.trim().to_ascii_lowercase();
+        let allowed_tasks = ["text2music", "cover", "repaint", "lego", "extract", "complete"];
+        if !allowed_tasks.contains(&task_type.as_str()) { return Err(format!("Неподдерживаемый тип ACE-Step: {task_type}")); }
+        if request.bpm != 0 && !(30..=300).contains(&request.bpm) { return Err("Темп BPM должен находиться в диапазоне 30–300".into()); }
+        if request.repainting_start < 0.0 || !request.repainting_start.is_finite() || !request.repainting_end.is_finite() {
+            return Err("Некорректные границы области редактирования аудио".into());
+        }
+        if task_type == "repaint" && request.repainting_end != -1.0 && request.repainting_end <= request.repainting_start {
+            return Err("Конец области редактирования должен быть позже начала".into());
+        }
+        if !request.cover_strength.is_finite() {
+            return Err("Сила сохранения исходного аудио должна быть конечным числом от 0 до 1".into());
+        }
+        let audio_format = request.audio_format.trim().to_ascii_lowercase();
+        if !["wav", "wav32", "mp3", "flac", "opus", "aac"].contains(&audio_format.as_str()) {
+            return Err(format!("Неподдерживаемый формат аудио: {audio_format}"));
+        }
+        args.extend(["--task-type".into(), task_type.clone(), "--lyrics".into(), request.lyrics.clone(),
+            "--audio-format".into(), audio_format, "--inference-steps".into(), request.inference_steps.clamp(1, 200).to_string(),
+            "--repainting-start".into(), request.repainting_start.to_string(), "--repainting-end".into(), request.repainting_end.to_string(),
+            "--cover-strength".into(), request.cover_strength.clamp(0.0, 1.0).to_string()]);
+        if !request.settings.model.trim().is_empty() { args.extend(["--model".into(), request.settings.model.trim().to_string()]); }
+        if request.bpm > 0 { args.extend(["--bpm".into(), request.bpm.to_string()]); }
+        if request.thinking { args.push("--thinking".into()); }
+        let track_classes = request.track_classes.iter()
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        if !request.track_name.trim().is_empty() {
+            args.extend(["--track-name".into(), request.track_name.trim().to_string()]);
+        }
+        if !track_classes.is_empty() {
+            args.extend(["--track-classes".into(), track_classes.join(",")]);
+        }
+        if matches!(task_type.as_str(), "extract" | "lego") && request.track_name.trim().is_empty() {
+            return Err("Для операции необходимо указать название дорожки или инструмента (например, vocals, drums, guitar).".into());
+        }
+        if task_type == "complete" && track_classes.is_empty() {
+            return Err("Для достраивания аудио выберите хотя бы одну дорожку или инструмент.".into());
+        }
+        if !request.source_audio_path.trim().is_empty() {
+            let path = validate_audio_input_file(&request.source_audio_path, "исходный аудиофайл")?;
+            args.extend(["--source-audio".into(), path]);
+        } else if task_type != "text2music" {
+            return Err("Для выбранной операции необходимо указать исходный аудиофайл".into());
+        }
+        if !request.reference_audio_path.trim().is_empty() {
+            let path = validate_audio_input_file(&request.reference_audio_path, "референсный аудиофайл")?;
+            args.extend(["--reference-audio".into(), path]);
+        }
+    }
+
+    if provider == "ace_step_api" && local {
+        // Reserve the local GPU for the full audio task. Stop only ASKOZERO-owned
+        // local llama servers; do not stop the ACE-Step process that will handle this job.
+        let gpu_guard = state.gpu_runtime_gate.clone().lock_owned().await;
+        let config = state.config.read().await.clone();
+        suspend_managed_llama_servers_for_media(&app, state, &config.profiles).await?;
+        let needs_lm = request.thinking && matches!(request.task_type.trim().to_ascii_lowercase().as_str(), "text2music" | "lego" | "complete");
+        ensure_managed_ace_step_server(&app, state, &request.settings, &base, needs_lm).await?;
+        start_worker_task_with_gpu_guard(app, state, "audio_generation", &request.python_executable, args, workspace, Some(gpu_guard)).await
+    } else if local {
+        start_local_gpu_workflow_task(app, state, "audio_generation", &request.python_executable, args, workspace).await
+    } else {
+        start_worker_task(app, state, "audio_generation", &request.python_executable, args, workspace).await
+    }
 }
 
 #[cfg(windows)]
@@ -2297,6 +2958,39 @@ pub async fn clear_process_journal(app: &AppHandle, state: &AppState) -> Result<
 
 
 #[cfg(test)]
+mod runtime_coordinator_profile_tests {
+    use super::profile_uses_local_gpu;
+    use crate::config::ModelProfile;
+
+    fn profile(provider: &str, base_url: &str) -> ModelProfile {
+        let mut value = ModelProfile::default();
+        value.provider_id = provider.into();
+        value.base_url = base_url.into();
+        value.gpu_layers = -1;
+        value.compute_device = "auto".into();
+        value
+    }
+
+    #[test]
+    fn coordinator_identifies_local_llama_gpu_profiles() {
+        assert!(profile_uses_local_gpu(&profile("llama_cpp", "http://127.0.0.1:9931/v1")));
+        assert!(profile_uses_local_gpu(&profile("llama_cpp", "http://localhost:9931/v1")));
+        assert!(profile_uses_local_gpu(&profile("ollama", "http://127.0.0.1:11434/v1")));
+    }
+
+    #[test]
+    fn coordinator_does_not_gate_remote_or_cpu_only_profiles() {
+        assert!(!profile_uses_local_gpu(&profile("llama_cpp", "https://api.example.invalid/v1")));
+        let mut cpu = profile("llama_cpp", "http://127.0.0.1:9931/v1");
+        cpu.compute_device = "cpu".into();
+        assert!(!profile_uses_local_gpu(&cpu));
+        let mut no_gpu_layers = profile("llama_cpp", "http://127.0.0.1:9931/v1");
+        no_gpu_layers.gpu_layers = 0;
+        assert!(!profile_uses_local_gpu(&no_gpu_layers));
+    }
+}
+
+#[cfg(test)]
 mod llama_runtime_option_tests {
     use super::{gpu_layers_arg, is_loopback_host, should_block_auto_restart_after_oom, llama_runtime_options, read_process_pipe_capped, llama_server_log_file_name};
     use crate::config::ModelProfile;
@@ -2305,10 +2999,12 @@ mod llama_runtime_option_tests {
     fn loopback_detection_accepts_only_local_hosts() {
         assert!(is_loopback_host("localhost"));
         assert!(is_loopback_host("LOCALHOST"));
+        assert!(is_loopback_host("audio.localhost"));
         assert!(is_loopback_host("127.0.0.1"));
         assert!(is_loopback_host("[::1]"));
         assert!(!is_loopback_host("192.168.1.10"));
         assert!(!is_loopback_host("example.invalid"));
+        assert!(!is_loopback_host("localhost.example.invalid"));
     }
 
     #[test]

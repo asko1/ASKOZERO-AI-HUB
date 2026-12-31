@@ -27,7 +27,7 @@ cover Tauri's WebView2 profile, cache, logs and temporary files.
    - `cache/` — app cache
    - `logs/` — journals, diagnostics and app logs
    - `temp/` — temporary files and child-process TEMP/TMP
-   - `cache/` — Hugging Face, Transformers, PyTorch/TorchInductor, Triton,
+   - `cache/` — model repositories, Transformers, PyTorch/TorchInductor, Triton,
      Numba, CuPy, CUDA, Sentence Transformers, Python bytecode and package caches
    - `config/` — app configuration plus Matplotlib/Ultralytics user configuration
    - other root children — models metadata, workspaces, datasets and user content

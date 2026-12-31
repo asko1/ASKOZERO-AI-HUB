@@ -12,6 +12,7 @@ export const COMPUTE_BACKEND_IDS = [
   "opencl",
   "openvino",
   "sycl",
+  "xpu",
   "metal",
 ] as const;
 
@@ -23,6 +24,7 @@ export interface RuntimeBackendDevice {
   index: number;
   name: string;
   totalMemoryMb?: number;
+  integrated?: boolean;
   deviceApi?: string;
 }
 
@@ -67,6 +69,7 @@ export function computeBackendLabel(id: string): string {
     opencl: "OpenCL",
     openvino: "OpenVINO",
     sycl: "SYCL",
+    xpu: "PyTorch XPU",
     metal: "Metal",
   };
   return labels[id] ?? id;

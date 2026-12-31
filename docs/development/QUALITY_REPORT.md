@@ -1,28 +1,36 @@
-# Current quality report — ASKOZERO AI Hub 0.9.9 / Build 115 R10
+# Quality report — ASKOZERO AI Hub 0.9.9 / Development Build 115 R22
 
 ## Scope
 
-Build 115 R10 changes Windows GPU inventory only. DXGI adapter enumeration is now native Rust code loaded from `dxgi.dll`; the PowerShell CIM script no longer compiles C# with `Add-Type -TypeDefinition`.
+R22 is a focused correction over R21. It fixes a regression test failure in the Rust native-command panic boundary for chat and deep synthesis. The GPU permit wait and cancellation paths are now protected by `protect_native_command`; cleanup is centralized after the protected operation.
 
-## Hardware inventory contract
+## Changes
 
-- DXGI 1.1 uses `CreateDXGIFactory1`, `IDXGIFactory1::EnumAdapters1` and `IDXGIAdapter1::GetDesc1`.
-- DXGI 1.0 `CreateDXGIFactory` / `IDXGIFactory::EnumAdapters` / `IDXGIAdapter::GetDesc` remains a compatibility fallback.
-- Dedicated memory is read from the pointer-width `SIZE_T` descriptor field and converted to MB only after retrieval.
-- PCI Vendor ID and Device ID remain the primary adapter match against `Win32_VideoController.PNPDeviceID`.
-- WMI `AdapterRAM` remains diagnostic only and is never promoted to confirmed VRAM.
-- The CIM process receives native DXGI results through process-local environment values. No PowerShell `Add-Type`, CodeDom compilation, or temporary C# assembly is involved.
-- If DXGI cannot be loaded or returns no usable adapter, VRAM remains unconfirmed and the error contains the native HRESULT/attempt details. No capacity is fabricated.
+- `chat_stream`: moved the shared GPU-gate wait, queue cancellation, managed-server preparation, chat streaming and bounded OOM recovery inside `protect_native_command`.
+- `deep_synthesis`: moved the GPU-gate wait, cancellation handling and synthesis operation inside `protect_native_command`.
+- Removed cancellation-path calls to `unregister_request_cancellation` from inside the pre-protection path. Both commands now unregister exactly once after the protected operation returns.
+- Preserved normal cancellation results, shared GPU-gate semantics and RAII release of the GPU permit.
+- No UI, model mapping, theme, configuration schema, persisted data, runtime dependencies or release resources were changed by this correction.
 
-## Source checks performed in the authoring environment
+## Verification performed in this environment
 
-- Python: 610 passed, 38 subtests passed.
-- Node.js: all 25 contract suites passed.
-- Python source validation: 9 ASKOZERO-owned modules passed; the bundled Python runtime is deliberately excluded from the build-interpreter syntax check.
-- Release metadata: synchronized from `release_manifest.json`.
+| Check | Result |
+|---|---:|
+| `tests/test_runtime_generation_contracts.py` | **21 passed** |
+| Focused Runtime/Rust/Qwen/Coordinator/Media Studio Python regression group | **122 passed** |
+| Node.js contract scripts | **25/25 passed** |
+| UI localization quality | **15 locales; 990 UI keys each; placeholder parity passed** |
+| Release metadata synchronization | **Passed — Build 115 R22** |
+| Python compileall (`python` and `tests`) | **Passed** |
+| Project hygiene/resource audit | **Passed** |
+| Release metadata synchronization | **Passed — Build 115 R22** |
+| Source archive / update overlay comparison | **Passed — overlay reproduces the full source tree** |
 
-## Verification boundary
+## Verification boundaries
 
-Source-contract, Python and Node.js tests validate the ABI declarations, result transport, PCI matching contract and absence of the old CodeDom path. They cannot prove the actual adapter list on another Windows device. Final hardware acceptance must be performed on the target Windows PC and should show the Radeon RX 580 PCI identity (`VEN_1002`, `DEV_67DF`) with DXGI DedicatedVideoMemory around 8170 MB on the user's reported hardware.
+- A complete `python -m pytest -q` run was attempted in this preparation environment but exceeded the tool execution limit after partial progress. No full-suite pass is claimed here. The user's reported run before the fix had 670 passed, 1 failed, 1 skipped; the specific failing contract now passes, and the complete runtime-generation file passes 20/20.
+- Rust/Cargo are not installed in this preparation environment. Rust compilation and Rust unit tests were not run. Python source-contract tests and Rust structural checks are not substitutes for compilation.
+- Project-local npm dependencies are not installed. No dependency-backed Vite production build, Windows Tauri/WebView2 launch, MSVC build, NSIS installer or target-device runtime test was performed.
+- Target-PC `BUILD_TEST.bat` and `BUILD_RELEASE.bat` remain required. This package is source-only, not a prebuilt EXE or Setup installer.
 
-The native Windows DXGI code has not been compiled or executed in this Linux authoring environment. A Windows x64 Release build and target-PC hardware inventory remain required before calling the result device-verified.
+No model weights, user datasets, adapters/checkpoints, generated media, chat history, credentials or user-selected data root are included or modified.

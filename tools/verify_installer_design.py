@@ -38,7 +38,7 @@ hooks = (ROOT / "src-tauri/nsis/installer-hooks.nsh").read_text(encoding="utf-8-
 smoke = (ROOT / "tools/verify_installed_setup.ps1").read_text(encoding="utf-8-sig")
 assert "$INSTDIR\\python-runtime\\az_worker" in hooks
 assert "$INSTDIR\\training-runtime\\python\\python.exe" in hooks
-assert "$INSTDIR\\icons\\ASKOZERO.ico" in hooks
+assert '"$INSTDIR\\${MAINBINARYNAME}.exe" 0' in hooks
 assert "$resourceRoot = $InstallRoot" in smoke
 assert "$INSTDIR\\resources\\python-runtime" not in hooks
 assert "Join-Path $InstallRoot 'resources'" not in smoke

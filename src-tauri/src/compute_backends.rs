@@ -13,6 +13,7 @@ const BACKEND_IDS: &[&str] = &[
     "opencl",
     "openvino",
     "sycl",
+    "xpu",
     "metal",
 ];
 
@@ -31,6 +32,7 @@ pub(crate) fn normalize_backend_id(value: &str) -> Result<&'static str, String> 
         "opencl" => "opencl",
         "openvino" => "openvino",
         "sycl" => "sycl",
+        "xpu" => "xpu",
         "metal" => "metal",
         _ => return Err(format!("Unknown compute backend '{normalized}'. Select Auto or a registered backend.")),
     };
@@ -53,6 +55,7 @@ mod tests {
         assert_eq!(normalize_backend_id("direct_ml").unwrap(), "directml");
         assert_eq!(normalize_backend_id("Vulkan").unwrap(), "vulkan");
         assert_eq!(normalize_backend_id("CUDA").unwrap(), "cuda");
+        assert_eq!(normalize_backend_id("XPU").unwrap(), "xpu");
     }
 
     #[test]

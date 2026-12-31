@@ -2,7 +2,7 @@
 *{box-sizing:border-box}html,body,#root{margin:0;width:100%;height:100%;min-width:320px;min-height:100%;overflow:hidden}body{background:radial-gradient(ellipse at 70% -15%,rgba(27,113,90,.16),transparent 42%),var(--bg)}button,input,textarea,select{font:inherit}button{color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}input,textarea,select{color:var(--text);background:#0d1717;border:1px solid var(--line-strong);border-radius:11px;outline:none;min-width:0}input:focus,textarea:focus,select:focus{border-color:rgba(50,198,154,.62);box-shadow:0 0 0 3px rgba(50,198,154,.09)}textarea{resize:vertical}a{color:var(--green)}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:rgba(10,20,19,.25);border-radius:20px}::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#315c50,#1d443b);border:2px solid #0e1717;border-radius:20px}::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#42816d,#2b6655)}*{scrollbar-color:#315c50 #0e1717;scrollbar-width:thin}
 .app-shell{height:100dvh;width:100%;min-height:0;display:grid;grid-template-columns:264px minmax(0,1fr);overflow:hidden;background:transparent}.app-shell.sidebar-collapsed{grid-template-columns:78px minmax(0,1fr)}
-.sidebar{min-height:0;display:flex;flex-direction:column;padding:18px 13px 14px;background:rgba(11,20,20,.94);border-right:1px solid var(--line);overflow:hidden}.brand-row{display:flex;align-items:center;gap:11px;padding:4px 7px 22px;min-height:58px}.brand-mark{position:relative;width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border:1px solid rgba(89,221,176,.38);border-radius:12px;background:linear-gradient(145deg,#173e35,#102723 75%);box-shadow:0 6px 26px rgba(20,170,121,.12);font:800 13px Segoe UI,sans-serif;letter-spacing:-.7px}.brand-mark i{position:absolute;width:6px;height:6px;right:5px;top:5px;border-radius:50%;background:#56e0a9;box-shadow:0 0 9px #56e0a9}.brand-copy{display:grid;gap:1px;min-width:0}.brand-copy strong{font:800 13px Segoe UI,sans-serif;letter-spacing:1.6px}.brand-copy small{font-size:9px;letter-spacing:2px;color:var(--muted)}.brand-copy small span{color:var(--green);letter-spacing:0}.sidebar-toggle{margin-left:auto}.icon-button,.topbar-icon,.mobile-menu{width:34px;height:34px;display:grid;place-items:center;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted)}.icon-button:hover,.topbar-icon:hover,.mobile-menu:hover{background:var(--panel-3);border-color:var(--line);color:var(--text)}.new-chat-button{height:42px;width:100%;display:flex;justify-content:center;align-items:center;gap:9px;border:1px solid rgba(50,198,154,.25);border-radius:12px;background:linear-gradient(135deg,rgba(42,160,119,.18),rgba(22,75,60,.18));color:#bff4df;font-weight:650}.new-chat-button:hover{background:rgba(43,161,120,.24)}.sidebar-section-label{padding:24px 10px 9px;color:#5f7770;font-size:9px;font-weight:800;letter-spacing:1.45px}.main-nav{display:grid;gap:4px}.nav-item{height:42px;padding:0 11px;display:flex;align-items:center;gap:12px;text-align:left;border:1px solid transparent;border-radius:11px;background:transparent;color:#9bb0a9;font-size:13px;font-weight:560}.nav-item:hover{background:#12201e;color:#e3efea}.nav-item.active{color:#d8f8ea;background:linear-gradient(90deg,rgba(38,157,117,.2),rgba(38,157,117,.07));border-color:rgba(52,192,145,.16)}.nav-item.active svg{color:#55dbaa}.nav-dot{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--green)}.sidebar-divider{height:1px;background:var(--line);margin:18px 8px 0}.history-list{padding:0 6px;display:grid;gap:5px}.history-item{display:flex;align-items:center;gap:9px;width:100%;padding:9px 7px;border:0;border-radius:8px;background:transparent;color:#95aaa3;text-align:left;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.history-item:hover{background:var(--panel-2)}.history-bullet{width:6px;height:6px;flex:0 0 6px;background:#4f8d78;border-radius:50%}.history-empty{padding:10px 7px;color:#62776f;font-size:11px;line-height:1.6}.sidebar-spacer{flex:1;min-height:18px}.sidebar-footer{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line);padding:13px 5px 0;min-width:0}.avatar{width:31px;height:31px;flex:0 0 31px;display:grid;place-items:center;border-radius:10px;background:#1a3931;color:#8ce4bf;font-size:10px;font-weight:800}.footer-copy{display:grid;min-width:0;flex:1;gap:2px}.footer-copy strong{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer-copy small{font-size:10px;color:var(--muted)}.sidebar-collapsed .brand-row{justify-content:center;padding-inline:0}.sidebar-collapsed .sidebar-toggle{display:none}.sidebar-collapsed .new-chat-button{padding:0}.sidebar-collapsed .sidebar-section-label,.sidebar-collapsed .sidebar-divider,.sidebar-collapsed .sidebar-footer .footer-copy{display:none}.sidebar-collapsed .nav-item{justify-content:center;padding:0}.sidebar-collapsed .sidebar-footer{justify-content:center}.sidebar-collapsed .sidebar-footer .icon-button{display:none}
+.sidebar{min-height:0;display:flex;flex-direction:column;padding:18px 13px 14px;background:rgba(11,20,20,.94);border-right:1px solid var(--line);overflow:hidden}.brand-row{display:flex;align-items:center;gap:11px;padding:4px 7px 22px;min-height:58px}.brand-mark{position:relative;width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border:1px solid rgba(89,221,176,.38);border-radius:12px;background:linear-gradient(145deg,#173e35,#102723 75%);box-shadow:0 6px 26px rgba(20,170,121,.12);font:800 13px Segoe UI,sans-serif;letter-spacing:-.7px}.brand-mark i{position:absolute;width:6px;height:6px;right:5px;top:5px;border-radius:50%;background:#56e0a9;box-shadow:0 0 9px #56e0a9}.brand-copy{display:grid;gap:1px;min-width:0}.brand-copy strong{font:800 13px Segoe UI,sans-serif;letter-spacing:1.6px}.brand-copy small{font-size:9px;letter-spacing:2px;color:var(--muted)}.brand-copy small span{color:var(--green);letter-spacing:0}.sidebar-toggle{margin-left:auto}.icon-button,.topbar-icon,.mobile-menu{width:34px;height:34px;display:grid;place-items:center;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted)}.icon-button:hover,.topbar-icon:hover,.mobile-menu:hover{background:var(--panel-3);border-color:var(--line);color:var(--text)}.new-chat-button{height:42px;width:100%;display:flex;justify-content:center;align-items:center;gap:9px;border:1px solid rgba(50,198,154,.25);border-radius:12px;background:linear-gradient(135deg,rgba(42,160,119,.18),rgba(22,75,60,.18));color:#bff4df;font-weight:650}.new-chat-button:hover{background:rgba(43,161,120,.24)}.sidebar-section-label{padding:24px 10px 9px;color:#5f7770;font-size:9px;font-weight:800;letter-spacing:1.45px}.main-nav{display:grid;gap:4px}.nav-item{height:42px;padding:0 11px;display:flex;align-items:center;gap:12px;text-align:left;border:1px solid transparent;border-radius:11px;background:transparent;color:#9bb0a9;font-size:13px;font-weight:560}.nav-item:hover{background:#12201e;color:#e3efea}.nav-item.active{color:#d8f8ea;background:linear-gradient(90deg,rgba(38,157,117,.2),rgba(38,157,117,.07));border-color:rgba(52,192,145,.16)}.nav-item.active svg{color:#55dbaa}.nav-dot{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--green)}.sidebar-divider{height:1px;background:var(--line);margin:18px 8px 0}.history-list{padding:0 6px;display:grid;gap:5px}.history-item{display:flex;align-items:center;gap:9px;width:100%;padding:9px 7px;border:0;border-radius:8px;background:transparent;color:#95aaa3;text-align:left;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.history-item:hover{background:var(--panel-2)}.history-empty{padding:10px 7px;color:#62776f;font-size:11px;line-height:1.6}.sidebar-spacer{flex:1;min-height:18px}.sidebar-footer{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line);padding:13px 5px 0;min-width:0}.avatar{width:31px;height:31px;flex:0 0 31px;display:grid;place-items:center;border-radius:10px;background:#1a3931;color:#8ce4bf;font-size:10px;font-weight:800}.footer-copy{display:grid;min-width:0;flex:1;gap:2px}.footer-copy strong{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer-copy small{font-size:10px;color:var(--muted)}.sidebar-collapsed .brand-row{justify-content:center;padding-inline:0}.sidebar-collapsed .sidebar-toggle{display:none}.sidebar-collapsed .new-chat-button{padding:0}.sidebar-collapsed .sidebar-section-label,.sidebar-collapsed .sidebar-divider,.sidebar-collapsed .sidebar-footer .footer-copy{display:none}.sidebar-collapsed .nav-item{justify-content:center;padding:0}.sidebar-collapsed .sidebar-footer{justify-content:center}.sidebar-collapsed .sidebar-footer .icon-button{display:none}
 .main-area{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}.topbar{height:64px;flex:0 0 64px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,2.4vw,36px);border-bottom:1px solid var(--line);background:rgba(10,18,18,.74);backdrop-filter:blur(16px)}.topbar-left,.topbar-actions{display:flex;align-items:center;gap:15px;min-width:0}.mobile-menu{display:none}.breadcrumb{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:12px;color:#687e76}.breadcrumb strong{color:#e4efea;font-size:12px;font-weight:650}.breadcrumb b{color:#40554e;font-weight:400}.model-chip{max-width:min(36vw,330px);display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#101b1a}.model-chip select{max-width:260px;padding:3px 22px 3px 2px;background:transparent;border:0;box-shadow:none;font-size:11px}.status-light,.status-indicator{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#647971}.status-light.online,.status-indicator{background:var(--green);box-shadow:0 0 10px rgba(50,198,154,.55)}.topbar-icon{width:32px;height:32px}.content-area{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:clamp(17px,2.3vw,34px) clamp(17px,3vw,44px) 28px}.statusbar{height:29px;flex:0 0 29px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 17px;border-top:1px solid var(--line);background:#0b1413;color:#71877e;font-size:9px}.statusbar>div{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.statusbar strong{color:#a6c9b9;font-weight:600}.statusbar span{color:#41584e}
 .page-heading,.chat-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:24px}.page-heading h1,.chat-heading h1{margin:6px 0 6px;font:750 clamp(24px,2.5vw,31px)/1.15 Segoe UI,sans-serif;letter-spacing:-.8px;color:#f0f7f3}.page-heading p,.chat-heading p{margin:0;color:#849b92;font-size:12px;line-height:1.65}.eyebrow{font-size:9px;font-weight:800;letter-spacing:1.7px;color:#55c99e}.panel{min-width:0;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(145deg,rgba(20,34,32,.98),rgba(15,27,26,.98));box-shadow:0 12px 30px rgba(0,0,0,.1)}.panel-title{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:19px}.panel-title>div{display:grid;gap:4px;min-width:0}.panel-title strong{font-size:13px;font-weight:700;color:#e6f0eb}.panel-title small{font-size:10px;line-height:1.5;color:#80958d}.panel-title>svg,.panel-title>button{color:#5d9c82}.field-label{margin:18px 0 8px;color:#6b8a7c;font-size:9px;font-weight:800;letter-spacing:1.4px}.field-block{display:grid;gap:7px;margin:12px 0}.field-block>span,.field-block>label,.path-field label,.settings-grid label>span,.form-two-col label>span,.custom-size-grid label{font-size:11px;font-weight:650;color:#a6bab1}.field-block input,.field-block textarea,.field-block select,.path-field input,.settings-grid input,.form-two-col input,.custom-size-grid input,.select-control{width:100%;padding:10px 11px;font-size:12px}.field-block textarea{line-height:1.55}.full-button{width:100%;justify-content:center}.primary-button,.secondary-button,.text-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;font-size:11px;font-weight:700;transition:background .16s,border-color .16s,transform .16s}.primary-button{min-height:41px;padding:0 15px;border:1px solid rgba(65,218,162,.3);background:linear-gradient(135deg,#218c6a,#17644f);color:#f2fff9;box-shadow:0 7px 18px rgba(18,119,83,.15)}.primary-button:hover:not(:disabled){background:linear-gradient(135deg,#2ca77c,#1b775b);transform:translateY(-1px)}.secondary-button{min-height:37px;padding:0 12px;border:1px solid var(--line-strong);background:#172624;color:#c2d4cc}.secondary-button:hover{border-color:rgba(69,191,145,.35);background:#1b302b}.secondary-button.compact{min-height:31px;padding:0 9px;font-size:10px}.secondary-button.active-outline{border-color:rgba(50,198,154,.42);color:#79e0b7}.text-button{min-height:29px;padding:3px 2px;border:0;background:transparent;color:#84c9a9}.text-button:hover{color:#b8f3d9}.danger-text{color:#e88989}.icon-button{flex:0 0 34px}.status-badge,.engine-pill,.saved-indicator{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--line);border-radius:100px;background:#10201c;color:#a8c7b8;font-size:10px;white-space:nowrap}.status-badge i,.engine-pill i{width:6px;height:6px;border-radius:50%;background:#78998a}.status-badge.running i,.engine-pill i{background:var(--green);box-shadow:0 0 9px rgba(50,198,154,.5)}.saved-indicator{border:0;background:transparent;color:#80c8a9}.engine-pill{font-size:9px;letter-spacing:.8px}.info-row,.inline-note{display:flex;align-items:flex-start;gap:9px;padding:10px 11px;border:1px solid rgba(70,150,119,.13);border-radius:10px;background:rgba(37,111,82,.08);color:#94b1a4;font-size:10px;line-height:1.6}.info-row svg,.inline-note svg{flex:0 0 auto;color:#65b895;margin-top:1px}.info-card{display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid rgba(67,160,120,.16);border-radius:13px;background:rgba(30,104,75,.08);color:#91aa9e}.info-card>svg{flex:0 0 auto;color:#6fcea5}.info-card strong{display:block;color:#c2d7cd;font-size:11px;margin-bottom:5px}.info-card p{margin:0;font-size:10px;line-height:1.65}.statusbar .status-indicator{width:6px;height:6px}
 .chat-workspace{min-height:100%;display:flex;flex-direction:column;max-width:1160px;margin:0 auto}.chat-heading{align-items:center;margin-bottom:15px}.chat-heading-meta{display:grid;grid-template-columns:7px auto;align-items:center;column-gap:8px;color:#9db7a9;font-size:10px;text-align:right}.chat-heading-meta .live-dot{grid-row:span 2}.chat-heading-meta small{grid-column:2;color:#6f8b7e;font-size:9px}.chat-scroll{flex:1;min-height:180px;max-height:calc(100dvh - 260px);overflow:auto;padding:12px 9px 18px;overscroll-behavior:contain}.welcome-panel{position:relative;min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:38px 20px;text-align:center;overflow:hidden}.welcome-glow{position:absolute;width:290px;height:210px;border-radius:50%;background:rgba(35,166,118,.13);filter:blur(65px);top:25px}.welcome-mark{z-index:1;width:54px;height:54px;display:grid;place-items:center;border-radius:18px;border:1px solid rgba(73,219,162,.35);background:linear-gradient(145deg,#1c5745,#102c25);color:#c6ffe5;font:800 17px Segoe UI;box-shadow:0 0 45px rgba(50,198,154,.12);margin-bottom:20px}.welcome-panel .eyebrow,.welcome-panel h2,.welcome-panel p,.suggestion-grid{z-index:1}.welcome-panel h2{margin:10px 0;font:750 clamp(22px,3vw,29px) Segoe UI;letter-spacing:-.7px}.welcome-panel p{max-width:470px;margin:0;color:#8ba198;font-size:12px;line-height:1.7}.suggestion-grid{width:min(720px,100%);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:26px}.suggestion-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:110px;padding:14px;border:1px solid var(--line);border-radius:13px;background:rgba(20,37,33,.78);text-align:left}.suggestion-card:hover{border-color:rgba(50,198,154,.32);background:#172b25}.suggestion-card svg{color:#6ed4a8}.suggestion-card strong{font-size:11px}.suggestion-card span{color:#859b91;font-size:10px;line-height:1.5}.message-list{max-width:850px;margin:0 auto;display:grid;gap:25px}.message-row{display:grid;grid-template-columns:34px minmax(0,1fr);gap:13px}.message-avatar{width:31px;height:31px;display:grid;place-items:center;border-radius:11px;background:#1b342c;color:#8ee2b9;font-size:9px;font-weight:800}.message-avatar.user{background:#24302e;color:#c2d2cb}.message-content{min-width:0}.message-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}.message-meta strong{font-size:11px}.message-meta time{color:#678078;font-size:9px}.chat-generation-live,.chat-generation-result{display:inline-flex;align-items:center;gap:5px;color:#8ee2b9;font-size:10px;font-weight:600;white-space:nowrap}.chat-generation-result{color:#91aa9e;font-weight:500}.markdown-lite{color:#d4e1da;font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}.message-attachments{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.message-attachments span,.attachment-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#13211f;color:#9db4a8;font-size:10px}.typing-indicator{display:inline-flex;gap:4px;align-items:center;height:20px}.typing-indicator i{width:5px;height:5px;border-radius:50%;background:#54c89a;animation:blink 1.1s infinite ease-in-out}.typing-indicator i:nth-child(2){animation-delay:.15s}.typing-indicator i:nth-child(3){animation-delay:.3s}@keyframes blink{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}.composer-wrap{position:sticky;bottom:0;max-width:900px;width:100%;margin:0 auto;padding-top:8px;background:linear-gradient(180deg,transparent,#0b1312 18%)}.composer-box{padding:11px 12px 10px;border:1px solid rgba(123,180,151,.23);border-radius:16px;background:#121e1c;box-shadow:0 12px 35px rgba(0,0,0,.2)}.composer-box textarea{width:100%;min-height:50px;max-height:170px;padding:7px 6px;border:0;background:transparent;box-shadow:none;font-size:12px;line-height:1.6;resize:vertical}.composer-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}.composer-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.tool-button{display:inline-flex;align-items:center;gap:7px;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:#a5b9ae;font-size:10px}.tool-button:hover{background:#1b302a;color:#c8f1dc}.tool-button svg{color:#69d7a9}.deep-toggle{display:flex;align-items:center;gap:6px;color:#89a196;font-size:10px;cursor:pointer}.deep-toggle input{accent-color:var(--green)}.deep-toggle.selected{color:#8de4bc}.composer-submit{display:flex;align-items:center;gap:10px}.composer-submit>span{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#789087;font-size:9px}.send-button{width:35px;height:35px;display:grid;place-items:center;border:1px solid rgba(71,214,158,.28);border-radius:11px;background:linear-gradient(135deg,#238f6d,#17624e);color:#effff7}.send-button:hover{background:#279e78}.send-button:disabled{opacity:.35}.stop-button{border-color:rgba(225,104,104,.25);background:#4b2728;color:#ffc3c3}.attachment-strip{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.attachment-chip{max-width:230px}.attachment-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.attachment-chip button{border:0;background:transparent;color:#c98c8c}.composer-disclaimer{text-align:center;padding:9px 0 0;color:#536b62;font-size:9px}.toast-message{position:fixed;right:22px;top:calc(64px + env(safe-area-inset-top, 0px));bottom:auto;z-index:130;display:flex;align-items:center;gap:8px;max-width:min(440px,calc(100vw - 32px));padding:12px 14px;border:1px solid rgba(70,180,130,.26);border-radius:12px;background:#172923;color:#d7ede2;font-size:11px;box-shadow:var(--shadow)}.toast-message svg{flex:0 0 auto;color:#7bd8a9}
@@ -375,7 +375,7 @@ button:disabled { cursor: wait; opacity: .62; }
 .toggle-row strong .help-dot { margin-left: 3px; }
 .device-field { margin-top: 10px; }
 
-/* Voice Studio is a deliberate scaffold. Planned controls are visible but non-interactive. */
+/* Audio Studio is a deliberate scaffold. Planned controls are visible but non-interactive. */
 .voice-page { max-width: 1180px; margin: 0 auto; }
 .voice-overview {
   display: flex;
@@ -775,7 +775,7 @@ button:disabled { cursor: wait; opacity: .62; }
 .voice-page .panel,
 .models-page .panel { position: relative; z-index: 0; min-width: 0; isolation: isolate; }
 
-/* Voice Studio */
+/* Audio Studio */
 .voice-page .voice-overview {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -4154,19 +4154,27 @@ body { background: var(--surface-base); }
 .generated-video-preview-wrap { position: relative; min-width: 0; background: #080f12; }
 .generated-video-open { position: absolute; top: 8px; right: 8px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: rgba(5,12,12,.78); color: #e2f5eb; cursor: zoom-in; }
 .generated-video-open:hover { border-color: rgba(75,213,166,.55); background: rgba(11,30,25,.94); }
-.media-viewer-backdrop { position: fixed; z-index: 120; inset: 0; display: grid; place-items: center; padding: clamp(10px, 3vw, 32px); background: rgba(0,0,0,.84); backdrop-filter: blur(12px); }
-.media-viewer-dialog { width: min(1240px, 96vw); height: min(900px, 92vh); min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(102,190,154,.25); border-radius: 15px; background: #0a1413; box-shadow: 0 25px 100px rgba(0,0,0,.55); }
-.media-viewer-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 15px; border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,.08)); }
+/* Full-size generated-media viewer is portaled to document.body so app-shell overflow,
+   transforms and stacking contexts cannot clip it. Images fill the available stage while
+   object-fit:contain preserves every source pixel and the original aspect ratio. */
+.media-viewer-backdrop { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; padding: clamp(8px, 1.5vw, 24px); background: rgba(0,0,0,.88); backdrop-filter: blur(10px); overscroll-behavior: contain; }
+.media-viewer-dialog { width: min(98vw, 1800px); height: min(97vh, 1200px); min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(126,171,210,.34); border-radius: 14px; background: #0b1420; box-shadow: 0 25px 100px rgba(0,0,0,.62); }
+.media-viewer-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 15px; border-bottom: 1px solid rgba(255,255,255,.14); background: #101d2b; }
 .media-viewer-header > div { display: grid; gap: 3px; min-width: 0; }
-.media-viewer-header strong { color: var(--text-primary); font-size: 12px; }
-.media-viewer-header small { max-width: min(75vw, 900px); overflow: hidden; color: var(--text-tertiary); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.media-viewer-content { flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 12px; background: #050a0a; }
-.media-viewer-content img, .media-viewer-content video { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
-.media-viewer-content video { width: 100%; height: 100%; }
+.media-viewer-header strong { color: #edf4fb; font-size: 12px; }
+.media-viewer-header small { max-width: min(75vw, 1200px); overflow: hidden; color: #a9bacb; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.media-viewer-header .icon-button { flex: 0 0 auto; color: #e8f1fa; background: #1b2b3c; border: 1px solid #40566d; }
+.media-viewer-header .icon-button:hover { color: #fff; background: #294663; border-color: #6ea2d2; }
+.media-viewer-content { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding: clamp(8px, 1.4vw, 20px); background: #050b12; }
+.media-viewer-image, .media-viewer-video { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; object-position: center; }
+.media-viewer-image { user-select: none; -webkit-user-drag: none; }
+.media-viewer-video { background: #050b12; }
 @media (max-width: 760px) {
   .live-workspace-activity-toolbar, .live-workspace-popout-toolbar { grid-template-columns: minmax(0,1fr); }
   .live-workspace-activity-search, .live-workspace-popout-search { min-height: 26px; }
-  .media-viewer-dialog { width: 100%; height: min(88vh, 760px); }
+  .media-viewer-backdrop { padding: 0; }
+  .media-viewer-dialog { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
+  .media-viewer-content { padding: 6px; }
 }
 
 .generated-media-open .generated-media-placeholder {
@@ -4185,121 +4193,2750 @@ body { background: var(--surface-base); }
 }
 
 
-/* Build 115: restrained light-blue appearance. Layout and component rhythm are unchanged. */
-.app-shell[data-theme="light-blue"] {
-  --bg: #f3f7fc;
-  --bg-soft: #eaf1f8;
-  --panel: #ffffff;
-  --panel-2: #f4f8fc;
-  --panel-3: #e9f1f8;
-  --line: rgba(57, 91, 126, .14);
-  --line-strong: rgba(57, 91, 126, .23);
-  --text: #20364d;
-  --muted: #61778d;
-  --muted-2: #8094a7;
-  --green: #357dc2;
-  --green-2: #2867a7;
-  --green-glow: rgba(53, 125, 194, .13);
-  --danger: #c34f5d;
-  --warning: #a56a24;
-  background: var(--bg);
-  color: var(--text);
+/* Shared semantic aliases keep component tokens valid in both appearances. */
+:root {
+  --app-bg: var(--bg);
+  --text-primary: var(--text);
+  --text-secondary: var(--muted);
+  --text-tertiary: var(--muted-2);
+  --border: var(--line);
+  --border-subtle: var(--line);
+  --surface-2: var(--surface-raised);
+  --surface-3: var(--panel-3);
+  --accent: var(--green);
+  --focus-ring: var(--green-glow);
 }
-.app-shell[data-theme="light-blue"] .sidebar { background: rgba(248, 251, 255, .97); border-right-color: var(--line); }
-.app-shell[data-theme="light-blue"] .topbar { background: rgba(249, 252, 255, .92); border-bottom-color: var(--line); }
-.app-shell[data-theme="light-blue"] .statusbar { background: #eaf1f8; border-top-color: var(--line); color: #647d94; }
+
+/* Build 115 R11 — complete light-blue visual system.
+   Keep the same component geometry as dark emerald, but give every surface a
+   deliberate light palette. Media pixels are never filtered or recoloured. */
+.app-shell[data-theme="light-blue"] {
+  color-scheme: light;
+  --bg: #edf3fa;
+  --bg-soft: #e5eef8;
+  --panel: #ffffff;
+  --panel-2: #f7faff;
+  --panel-3: #edf4fb;
+  --line: rgba(42, 75, 111, .13);
+  --line-strong: rgba(42, 75, 111, .22);
+  --text: #20364d;
+  --text-primary: #20364d;
+  --text-secondary: #536d86;
+  --text-tertiary: #5e758c;
+  --text-muted: #526d86;
+  --muted: #526d86;
+  --muted-2: #5e758c;
+  --green: #2d70a9;
+  --green-2: #2867a7;
+  --green-glow: rgba(53, 127, 193, .13);
+  --accent: #2f76b6;
+  --success: #16835d;
+  --warning: #98651d;
+  --danger: #c14958;
+  --focus-ring: rgba(47, 118, 182, .23);
+  --app-bg: #edf3fa;
+  --surface-base: #f3f7fc;
+  --surface-panel: #ffffff;
+  --surface-raised: #f8fbff;
+  --surface-control: #ffffff;
+  --surface: #ffffff;
+  --surface-1: #ffffff;
+  --surface-2: #f5f8fc;
+  --surface-3: #eaf1f8;
+  --surface-muted: #e8f0f8;
+  --border: rgba(42, 75, 111, .14);
+  --border-subtle: rgba(42, 75, 111, .10);
+  --shadow: 0 12px 30px rgba(37, 73, 110, .08);
+  background:
+    radial-gradient(ellipse at 75% -18%, rgba(119, 170, 218, .24), transparent 43%),
+    linear-gradient(135deg, #f8fbff 0%, #edf3fa 56%, #e8f0f8 100%);
+  color: var(--text-primary);
+}
+
+.app-shell[data-theme="light-blue"] .main-area { background: transparent; }
+.app-shell[data-theme="light-blue"] .content-area {
+  background:
+    radial-gradient(ellipse at 92% 3%, rgba(116, 167, 216, .10), transparent 34%),
+    radial-gradient(ellipse at 4% 80%, rgba(126, 177, 220, .07), transparent 32%);
+}
+.app-shell[data-theme="light-blue"] .sidebar {
+  background: rgba(249, 252, 255, .96);
+  border-right-color: rgba(42, 75, 111, .12);
+  box-shadow: 5px 0 24px rgba(33, 70, 108, .035);
+}
+.app-shell[data-theme="light-blue"] .topbar {
+  background: rgba(250, 252, 255, .88);
+  border-bottom-color: var(--line);
+  box-shadow: 0 3px 16px rgba(33, 70, 108, .035);
+}
+.app-shell[data-theme="light-blue"] .statusbar {
+  background: #e7eff8;
+  border-top-color: var(--line);
+  color: #526d86;
+}
 .app-shell[data-theme="light-blue"] .statusbar strong { color: #315b80; }
-.app-shell[data-theme="light-blue"] .statusbar span { color: #8ca0b3; }
+.app-shell[data-theme="light-blue"] .statusbar span { color: #5e758c; }
 .app-shell[data-theme="light-blue"] .page-heading h1,
-.app-shell[data-theme="light-blue"] .chat-heading h1 { color: #1c3550; }
+.app-shell[data-theme="light-blue"] .chat-heading h1 { color: #20364d; }
 .app-shell[data-theme="light-blue"] .page-heading p,
-.app-shell[data-theme="light-blue"] .chat-heading p { color: #627b92; }
-.app-shell[data-theme="light-blue"] .eyebrow { color: #347dbb; }
-.app-shell[data-theme="light-blue"] .panel { background: linear-gradient(145deg, #ffffff, #f7faff); border-color: var(--line); box-shadow: 0 10px 28px rgba(37, 73, 110, .07); }
-.app-shell[data-theme="light-blue"] .panel-title strong { color: #243d57; }
-.app-shell[data-theme="light-blue"] .panel-title small { color: #71879c; }
+.app-shell[data-theme="light-blue"] .chat-heading p { color: #617991; }
+.app-shell[data-theme="light-blue"] .eyebrow { color: #2d78b8; }
+.app-shell[data-theme="light-blue"] .breadcrumb { color: #526d86; }
+.app-shell[data-theme="light-blue"] .breadcrumb strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .breadcrumb b { color: #9aafc3; }
+
+/* Shared panels and elevated content surfaces. */
+.app-shell[data-theme="light-blue"] .panel,
+.app-shell[data-theme="light-blue"] .model-card,
+.app-shell[data-theme="light-blue"] .info-card,
+.app-shell[data-theme="light-blue"] .discovery-asset-card,
+.app-shell[data-theme="light-blue"] .model-catalog-item,
+.app-shell[data-theme="light-blue"] .settings-card,
+.app-shell[data-theme="light-blue"] .runtime-card,
+.app-shell[data-theme="light-blue"] .media-card,
+.app-shell[data-theme="light-blue"] .training-card,
+.app-shell[data-theme="light-blue"] .modal-panel,
+.app-shell[data-theme="light-blue"] .dialog-panel,
+.app-shell[data-theme="light-blue"] .popover-panel,
+.app-shell[data-theme="light-blue"] .dropdown-menu {
+  color: var(--text-primary);
+  background: linear-gradient(160deg, #ffffff 0%, #f9fbfe 100%);
+  border-color: var(--line);
+  box-shadow: 0 9px 26px rgba(39, 73, 108, .065), inset 0 1px 0 rgba(255,255,255,.92);
+}
+.app-shell[data-theme="light-blue"] .panel-title strong { color: #263f58; }
+.app-shell[data-theme="light-blue"] .panel-title small { color: #526d86; }
+.app-shell[data-theme="light-blue"] .panel-title > svg,
+.app-shell[data-theme="light-blue"] .panel-title > button { color: #3e6f99; }
+.app-shell[data-theme="light-blue"] .about-meta-row { color: #607890; border-bottom-color: var(--line); }
+.app-shell[data-theme="light-blue"] .about-meta-row strong { color: #28435e; }
+.app-shell[data-theme="light-blue"] .about-caption { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .about-brand-mark {
+  color: #fff;
+  background: linear-gradient(145deg, #397fb9, #235b91 76%);
+  border-color: rgba(44, 104, 158, .28);
+  box-shadow: 0 9px 24px rgba(45, 104, 157, .18);
+}
+
+/* Typography: explicitly replace the fixed dark-theme text colours that used
+   to leave headings and helper copy pale or invisible on white surfaces. */
+.app-shell[data-theme="light-blue"] :where(p, small, label, summary) { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .field-label,
 .app-shell[data-theme="light-blue"] .field-block > span,
 .app-shell[data-theme="light-blue"] .field-block > label,
 .app-shell[data-theme="light-blue"] .path-field label,
 .app-shell[data-theme="light-blue"] .settings-grid label > span,
 .app-shell[data-theme="light-blue"] .form-two-col label > span,
-.app-shell[data-theme="light-blue"] .custom-size-grid label { color: #4f6b85; }
+.app-shell[data-theme="light-blue"] .custom-size-grid label { color: #526d86; }
+.app-shell[data-theme="light-blue"] .field-block small,
+.app-shell[data-theme="light-blue"] .settings-grid label small,
+.app-shell[data-theme="light-blue"] .toggle-row small,
+.app-shell[data-theme="light-blue"] .panel-title small,
+.app-shell[data-theme="light-blue"] .helper-note,
+.app-shell[data-theme="light-blue"] .context-estimate-note,
+.app-shell[data-theme="light-blue"] .monitor-footnote,
+.app-shell[data-theme="light-blue"] .hardware-tools-row small,
+.app-shell[data-theme="light-blue"] .hardware-summary-item small,
+.app-shell[data-theme="light-blue"] .hardware-gpu-row small,
+.app-shell[data-theme="light-blue"] .voice-tool-copy p,
+.app-shell[data-theme="light-blue"] .training-data-category small,
+.app-shell[data-theme="light-blue"] .model-catalog-item small,
+.app-shell[data-theme="light-blue"] .about-caption { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .settings-info-panel p,
+.app-shell[data-theme="light-blue"] .info-row,
+.app-shell[data-theme="light-blue"] .inline-note,
+.app-shell[data-theme="light-blue"] .info-card { color: #536d84; }
+.app-shell[data-theme="light-blue"] .info-card strong { color: #284a68; }
+.app-shell[data-theme="light-blue"] .info-card > svg,
+.app-shell[data-theme="light-blue"] .info-row svg,
+.app-shell[data-theme="light-blue"] .inline-note svg { color: #2d70a9; }
+.app-shell[data-theme="light-blue"] .muted-text { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .positive-text,
+.app-shell[data-theme="light-blue"] .method-state.ready { color: #187b59; }
+.app-shell[data-theme="light-blue"] .danger-text { color: #b83e4d; }
+.app-shell[data-theme="light-blue"] .planned-badge { color: #8b641e; background: #fff6df; border-color: rgba(171, 126, 38, .20); }
+
+/* Form controls use one consistent light surface, readable placeholders and a
+   blue focus ring. Native selects also opt into the OS light control palette. */
 .app-shell[data-theme="light-blue"] input,
 .app-shell[data-theme="light-blue"] textarea,
 .app-shell[data-theme="light-blue"] select,
-.app-shell[data-theme="light-blue"] .model-chip { color: #233a51; background: #ffffff; border-color: var(--line-strong); color-scheme: light; }
-.app-shell[data-theme="light-blue"] select,
-.app-shell[data-theme="light-blue"] option { color: #233a51; background-color: #ffffff; }
+.app-shell[data-theme="light-blue"] .select-control,
+.app-shell[data-theme="light-blue"] .model-chip {
+  color: #263e56;
+  background: #ffffff;
+  border-color: rgba(48, 82, 117, .20);
+  color-scheme: light;
+}
+.app-shell[data-theme="light-blue"] input::placeholder,
+.app-shell[data-theme="light-blue"] textarea::placeholder { color: #91a3b5; opacity: 1; }
+.app-shell[data-theme="light-blue"] select option { color: #263e56; background: #ffffff; }
 .app-shell[data-theme="light-blue"] input:focus,
 .app-shell[data-theme="light-blue"] textarea:focus,
-.app-shell[data-theme="light-blue"] select:focus { border-color: rgba(53, 125, 194, .62); box-shadow: 0 0 0 3px rgba(53, 125, 194, .12); }
-.app-shell[data-theme="light-blue"] .nav-item { color: #56718a; }
-.app-shell[data-theme="light-blue"] .nav-item:hover { background: #eaf2fa; color: #213d57; }
-.app-shell[data-theme="light-blue"] .nav-item.active { color: #245c91; background: linear-gradient(90deg, rgba(53, 125, 194, .16), rgba(53, 125, 194, .05)); border-color: rgba(53, 125, 194, .18); }
-.app-shell[data-theme="light-blue"] .nav-item.active svg { color: #347ec0; }
+.app-shell[data-theme="light-blue"] select:focus {
+  border-color: rgba(47, 118, 182, .62);
+  box-shadow: 0 0 0 3px rgba(47, 118, 182, .14);
+}
+.app-shell[data-theme="light-blue"] input[type="checkbox"],
+.app-shell[data-theme="light-blue"] input[type="radio"],
+.app-shell[data-theme="light-blue"] input[type="range"] { accent-color: #2d70a9; }
+.app-shell[data-theme="light-blue"] .model-chip { background: #f8fbff; }
+.app-shell[data-theme="light-blue"] .model-chip select { background: transparent; border-color: transparent; }
+
+/* Navigation and buttons: an assertive blue accent, never green-on-white. */
+.app-shell[data-theme="light-blue"] .nav-item { color: #566f87; }
+.app-shell[data-theme="light-blue"] .nav-item:hover { background: #eaf2fa; color: #243f59; }
+.app-shell[data-theme="light-blue"] .nav-item.active {
+  color: #205d91;
+  background: linear-gradient(100deg, #e1eefb, #edf5fc 72%, rgba(237,245,252,.45));
+  border-color: rgba(48, 119, 181, .19);
+  box-shadow: inset 3px 0 0 #2d70a9;
+}
+.app-shell[data-theme="light-blue"][dir="rtl"] .nav-item.active { box-shadow: inset -3px 0 0 #2d70a9; }
+.app-shell[data-theme="light-blue"] .nav-item.active svg { color: #2f78b6; }
 .app-shell[data-theme="light-blue"] .sidebar-section-label,
-.app-shell[data-theme="light-blue"] .history-empty { color: #7d93a7; }
-.app-shell[data-theme="light-blue"] .history-item { color: #58738b; }
+.app-shell[data-theme="light-blue"] .history-empty { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .history-item { color: #536d85; }
 .app-shell[data-theme="light-blue"] .history-item:hover { background: #eaf2fa; }
-.app-shell[data-theme="light-blue"] .brand-mark { border-color: rgba(70, 139, 199, .42); background: linear-gradient(145deg, #d9eafa, #c2dbf1 75%); color: #255a8b; box-shadow: 0 6px 24px rgba(49, 111, 170, .11); }
-.app-shell[data-theme="light-blue"] .brand-mark i { background: #4a91d0; box-shadow: 0 0 9px #4a91d0; }
-.app-shell[data-theme="light-blue"] .new-chat-button { color: #245d91; border-color: rgba(53, 125, 194, .25); background: linear-gradient(135deg, rgba(68, 143, 207, .14), rgba(58, 110, 166, .08)); }
-.app-shell[data-theme="light-blue"] .secondary-button { color: #355a7b; background: #edf4fb; border-color: var(--line-strong); }
-.app-shell[data-theme="light-blue"] .secondary-button:hover { background: #e1edf8; border-color: rgba(53, 125, 194, .38); }
-.app-shell[data-theme="light-blue"] .primary-button { background: linear-gradient(135deg, #347fc2, #2867a8); border-color: rgba(42, 103, 167, .3); color: #ffffff; box-shadow: 0 7px 18px rgba(35, 101, 166, .14); }
-.app-shell[data-theme="light-blue"] .primary-button:hover:not(:disabled) { background: linear-gradient(135deg, #428fd1, #2d72b6); }
-.app-shell[data-theme="light-blue"] .breadcrumb { color: #71889d; }
-.app-shell[data-theme="light-blue"] .breadcrumb strong { color: #25415d; }
-.app-shell[data-theme="light-blue"] .model-chip { background: #ffffff; }
+.app-shell[data-theme="light-blue"] .brand-mark {
+  color: #f6fbff;
+  border-color: rgba(46, 112, 171, .30);
+  background: linear-gradient(145deg, #397fb9, #224f7b 82%);
+  box-shadow: 0 5px 17px rgba(35, 91, 145, .16);
+}
+.app-shell[data-theme="light-blue"] .brand-mark i { background: #9dd5ff; box-shadow: 0 0 8px rgba(95, 173, 229, .55); }
+.app-shell[data-theme="light-blue"] .brand-copy small { color: #526d86; }
+.app-shell[data-theme="light-blue"] .brand-copy small span { color: #2d70a9; }
+.app-shell[data-theme="light-blue"] .avatar { background: #dfebf7; color: #285d8c; }
+.app-shell[data-theme="light-blue"] .new-chat-button {
+  color: #255f91;
+  border-color: rgba(51, 125, 188, .25);
+  background: linear-gradient(110deg, #e4f0fb, #eff6fc);
+}
+.app-shell[data-theme="light-blue"] .new-chat-button:hover { background: #dcecf9; }
+.app-shell[data-theme="light-blue"] .primary-button {
+  color: #ffffff;
+  background: linear-gradient(135deg, #397fbb, #2869a4);
+  border-color: rgba(36, 98, 153, .35);
+  box-shadow: 0 5px 13px rgba(41, 104, 160, .17);
+}
+.app-shell[data-theme="light-blue"] .primary-button:hover:not(:disabled) { background: linear-gradient(135deg, #2e74ad, #245e91); }
+.app-shell[data-theme="light-blue"] .secondary-button {
+  color: #355a7b;
+  background: #edf4fb;
+  border-color: rgba(56, 95, 134, .20);
+}
+.app-shell[data-theme="light-blue"] .secondary-button:hover { color: #244b70; background: #e2edf8; border-color: rgba(53, 125, 194, .38); }
+.app-shell[data-theme="light-blue"] .secondary-button.active-outline { color: #286ba5; border-color: rgba(47, 118, 182, .40); background: #e8f2fb; }
+.app-shell[data-theme="light-blue"] .text-button { color: #2f76b4; }
+.app-shell[data-theme="light-blue"] .text-button:hover { color: #1d5688; }
+.app-shell[data-theme="light-blue"] .icon-button,
+.app-shell[data-theme="light-blue"] .topbar-icon,
+.app-shell[data-theme="light-blue"] .mobile-menu { color: #5c7690; }
+.app-shell[data-theme="light-blue"] .icon-button:hover,
+.app-shell[data-theme="light-blue"] .topbar-icon:hover,
+.app-shell[data-theme="light-blue"] .mobile-menu:hover { color: #284e73; background: #e8f1fa; border-color: var(--line); }
 .app-shell[data-theme="light-blue"] .status-badge,
 .app-shell[data-theme="light-blue"] .engine-pill,
-.app-shell[data-theme="light-blue"] .saved-indicator { background: #edf4fb; color: #456985; border-color: var(--line); }
-.app-shell[data-theme="light-blue"] .info-row,
-.app-shell[data-theme="light-blue"] .about-caption,
-.app-shell[data-theme="light-blue"] .settings-info-panel p { color: #617a92; }
-.app-shell[data-theme="light-blue"] .local-llama-config { background: rgba(235, 243, 251, .82); }
+.app-shell[data-theme="light-blue"] .saved-indicator { background: #eef5fb; color: #4b6d8b; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .saved-indicator { background: transparent; color: #3576aa; }
+
+/* Feature cards: models, media, training, voice, discovery and hardware. */
+.app-shell[data-theme="light-blue"] .mode-option,
+.app-shell[data-theme="light-blue"] .method-card,
+.app-shell[data-theme="light-blue"] .training-data-category,
+.app-shell[data-theme="light-blue"] .planned-methods-grid > div,
+.app-shell[data-theme="light-blue"] .hardware-summary-item,
+.app-shell[data-theme="light-blue"] .monitor-metric-card,
+.app-shell[data-theme="light-blue"] .hardware-gpu-row,
+.app-shell[data-theme="light-blue"] .hardware-live-metrics,
+.app-shell[data-theme="light-blue"] .gpu-device-metric,
+.app-shell[data-theme="light-blue"] .monitor-secondary-panel,
+.app-shell[data-theme="light-blue"] .monitor-process-panel,
+.app-shell[data-theme="light-blue"] .voice-tool-card,
+.app-shell[data-theme="light-blue"] .voice-tts-panel,
+.app-shell[data-theme="light-blue"] .settings-info-panel,
+.app-shell[data-theme="light-blue"] .settings-panel,
+.app-shell[data-theme="light-blue"] .progress-panel,
+.app-shell[data-theme="light-blue"] .log-panel,
+.app-shell[data-theme="light-blue"] .loss-panel,
+.app-shell[data-theme="light-blue"] .local-model-inventory-item,
+.app-shell[data-theme="light-blue"] .model-catalog-item,
+.app-shell[data-theme="light-blue"] .discovery-asset-card {
+  color: #2b435a;
+  background: #fbfdff;
+  border-color: rgba(50, 86, 124, .15);
+}
+.app-shell[data-theme="light-blue"] .mode-option:hover,
+.app-shell[data-theme="light-blue"] .method-card:hover,
+.app-shell[data-theme="light-blue"] .training-data-category:hover { background: #f0f6fc; border-color: rgba(47, 118, 182, .28); }
+.app-shell[data-theme="light-blue"] .mode-option.selected,
+.app-shell[data-theme="light-blue"] .method-card.selected,
+.app-shell[data-theme="light-blue"] .training-data-category:has(input:checked) {
+  background: linear-gradient(145deg, #e8f3fc, #f4f9fe);
+  border-color: rgba(47, 118, 182, .38);
+  box-shadow: inset 0 0 0 1px rgba(47, 118, 182, .07);
+}
+.app-shell[data-theme="light-blue"] .mode-option strong,
+.app-shell[data-theme="light-blue"] .method-card > strong,
+.app-shell[data-theme="light-blue"] .training-data-category strong,
+.app-shell[data-theme="light-blue"] .planned-methods-grid strong,
+.app-shell[data-theme="light-blue"] .voice-tool-copy strong,
+.app-shell[data-theme="light-blue"] .hardware-summary-item strong,
+.app-shell[data-theme="light-blue"] .hardware-gpu-row strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .mode-option small,
+.app-shell[data-theme="light-blue"] .method-card p,
+.app-shell[data-theme="light-blue"] .planned-methods-panel > p,
+.app-shell[data-theme="light-blue"] .planned-methods-grid small { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .mode-icon,
+.app-shell[data-theme="light-blue"] .empty-image-icon,
+.app-shell[data-theme="light-blue"] .training-state-icon,
+.app-shell[data-theme="light-blue"] .training-data-category-icon {
+  color: #2d70a9;
+  background: #e7f1fa;
+  border-color: rgba(49, 117, 177, .18);
+}
+.app-shell[data-theme="light-blue"] .method-check { border-color: rgba(54, 95, 135, .25); }
+.app-shell[data-theme="light-blue"] .method-card.selected .method-check { color: #ffffff; background: #2d70a9; border-color: #2d70a9; }
+.app-shell[data-theme="light-blue"] .radio-dot { border-color: #8ca4ba; }
+.app-shell[data-theme="light-blue"] .mode-option.selected .radio-dot { background: #2d70a9; border-color: #2d70a9; }
+.app-shell[data-theme="light-blue"] .source-image-box,
+.app-shell[data-theme="light-blue"] .catalog-guidance,
+.app-shell[data-theme="light-blue"] .local-llama-config,
 .app-shell[data-theme="light-blue"] .scanned-model-row,
-.app-shell[data-theme="light-blue"] .scan-path-row { background: rgba(61, 122, 180, .035); }
-.app-shell[data-theme="light-blue"] .chat-workspace.file-drop-active:after { box-shadow: inset 0 0 0 9999px rgba(48, 113, 179, .06); }
-.app-shell[data-theme="light-blue"] .file-drop-overlay { background: rgba(232, 241, 250, .88); }
-.app-shell[data-theme="light-blue"] .file-drop-overlay > div { background: rgba(249, 252, 255, .98); color: #24425e; border-color: rgba(53, 125, 194, .4); box-shadow: 0 18px 55px rgba(35, 82, 128, .15); }
-.app-shell[data-theme="light-blue"] .file-drop-overlay span { color: #607d98; }
-.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-track { background: #edf3f9; }
-.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #b7cde0, #8eabc5); border-color: #edf3f9; }
-.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #8eabc5, #7397b7); }
-.app-shell[data-theme="light-blue"] * { scrollbar-color: #9fb8d0 #edf3f9; }
+.app-shell[data-theme="light-blue"] .scan-path-row,
+.app-shell[data-theme="light-blue"] .planned-methods-panel,
+.app-shell[data-theme="light-blue"] .hardware-live-metrics,
+.app-shell[data-theme="light-blue"] .storage-root-row,
+.app-shell[data-theme="light-blue"] .runtime-assessment-result {
+  background: #f0f6fc;
+  border-color: rgba(51, 91, 132, .14);
+}
+.app-shell[data-theme="light-blue"] .source-head small,
+.app-shell[data-theme="light-blue"] .engine-config-mini span,
+.app-shell[data-theme="light-blue"] .engine-config-mini strong,
+.app-shell[data-theme="light-blue"] .storage-location-row small,
+.app-shell[data-theme="light-blue"] .hardware-live-grid > span,
+.app-shell[data-theme="light-blue"] .gpu-device-metric > small { color: #526d86; }
+.app-shell[data-theme="light-blue"] .drop-source { color: #426a8c; background: #f2f7fc; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .drop-source:hover { background: #e8f2fb; border-color: rgba(47, 118, 182, .35); }
+.app-shell[data-theme="light-blue"] .empty-results { color: #526d86; }
+.app-shell[data-theme="light-blue"] .empty-results strong { color: #2c4a66; }
+.app-shell[data-theme="light-blue"] .image-placeholder { color: #5887b0; background: radial-gradient(circle at center, rgba(91, 151, 204, .15), transparent 67%), #edf4fb; }
+.app-shell[data-theme="light-blue"] .generated-item { background: #ffffff; border-color: rgba(44, 78, 113, .16); box-shadow: 0 5px 16px rgba(38, 73, 109, .07); }
+.app-shell[data-theme="light-blue"] .generated-meta { background: #ffffff; color: #39556f; }
+.app-shell[data-theme="light-blue"] .generated-meta span { color: #506c85; }
+.app-shell[data-theme="light-blue"] .generated-meta button { color: #347bb6; }
+.app-shell[data-theme="light-blue"] .model-catalog-meta span { color: #54708a; background: #eaf2fa; }
+.app-shell[data-theme="light-blue"] .model-catalog-item-head { border-bottom-color: var(--line); }
+.app-shell[data-theme="light-blue"] .model-catalog-item-head a { color: #2d75b3; }
+.app-shell[data-theme="light-blue"] .training-data-title-line > strong { color: #2b455e; }
+.app-shell[data-theme="light-blue"] .training-data-heading-copy > p,
+.app-shell[data-theme="light-blue"] .training-data-folder-copy > span,
+.app-shell[data-theme="light-blue"] .training-data-footnote { color: #526d86; }
+.app-shell[data-theme="light-blue"] .training-data-state { color: #5d7186; background: #f0f5fa; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .training-data-state.enabled { color: #167954; background: #e8f6ef; border-color: rgba(22, 130, 88, .22); }
+.app-shell[data-theme="light-blue"] .training-data-folder { background: #f2f7fc; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .training-data-folder-copy > strong { color: #2c4c68; }
+.app-shell[data-theme="light-blue"] .training-data-footnote { background: #f0f6fc; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .training-data-footnote svg { color: #2d70a9; }
+
+/* Chat, markdown, code and journal readability. */
+.app-shell[data-theme="light-blue"] .chat-heading-meta { color: #496b88; }
+.app-shell[data-theme="light-blue"] .chat-heading-meta small { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .chat-scroll,
 .app-shell[data-theme="light-blue"] .chat-transcript,
-.app-shell[data-theme="light-blue"] .chat-workspace,
-.app-shell[data-theme="light-blue"] .chat-composer,
-.app-shell[data-theme="light-blue"] .message-list,
-.app-shell[data-theme="light-blue"] .settings-card,
-.app-shell[data-theme="light-blue"] .runtime-card,
-.app-shell[data-theme="light-blue"] .media-card,
-.app-shell[data-theme="light-blue"] .training-card,
-.app-shell[data-theme="light-blue"] .model-card,
-.app-shell[data-theme="light-blue"] .modal-panel,
-.app-shell[data-theme="light-blue"] .dialog-panel,
-.app-shell[data-theme="light-blue"] .popover-panel,
-.app-shell[data-theme="light-blue"] .dropdown-menu { background: #ffffff; color: #233a51; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .message-list { color: #2c435a; }
 .app-shell[data-theme="light-blue"] .message-bubble,
 .app-shell[data-theme="light-blue"] .assistant-message,
-.app-shell[data-theme="light-blue"] .user-message,
-.app-shell[data-theme="light-blue"] .chat-message { background: #f0f6fc; color: #2b435c; border-color: rgba(57, 91, 126, .12); }
+.app-shell[data-theme="light-blue"] .chat-message {
+  color: #314b64;
+  background: #f1f6fb;
+  border-color: rgba(53, 89, 126, .12);
+}
+.app-shell[data-theme="light-blue"] .user-message { color: #244762; background: #e4eff9; border-color: rgba(47, 118, 182, .16); }
+.app-shell[data-theme="light-blue"] .message-meta,
+.app-shell[data-theme="light-blue"] .composer-disclaimer,
+.app-shell[data-theme="light-blue"] .context-usage-meta,
+.app-shell[data-theme="light-blue"] .context-estimate-note { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .message-content,
+.app-shell[data-theme="light-blue"] .markdown-lite { color: #2b435a; }
+.app-shell[data-theme="light-blue"] .message-content a,
 .app-shell[data-theme="light-blue"] .assistant-message a,
 .app-shell[data-theme="light-blue"] .chat-message a,
-.app-shell[data-theme="light-blue"] .inline-link { color: #286eae; }
+.app-shell[data-theme="light-blue"] .inline-link { color: #246da9; }
+.app-shell[data-theme="light-blue"] .chat-code-window,
 .app-shell[data-theme="light-blue"] pre,
 .app-shell[data-theme="light-blue"] .code-block,
 .app-shell[data-theme="light-blue"] .console-output,
-.app-shell[data-theme="light-blue"] .log-viewer { background: #eaf2fa; color: #294762; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .log-viewer,
+.app-shell[data-theme="light-blue"] .journal-row-details p {
+  color: #29445f;
+  background: #edf3f9;
+  border-color: rgba(51, 85, 120, .16);
+}
+.app-shell[data-theme="light-blue"] .chat-code-toolbar,
+.app-shell[data-theme="light-blue"] .chat-code-language { color: #55718b; }
+.app-shell[data-theme="light-blue"] .composer-wrap,
+.app-shell[data-theme="light-blue"] .composer-box,
+.app-shell[data-theme="light-blue"] .chat-composer { background: #ffffff; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .composer-tools,
+.app-shell[data-theme="light-blue"] .composer-toolbar { color: #526d86; }
+.app-shell[data-theme="light-blue"] .attachment-chip { color: #3d6282; background: #edf4fb; border-color: var(--line); }
 .app-shell[data-theme="light-blue"] .tab-button.active,
-.app-shell[data-theme="light-blue"] .segmented-control button.active { background: rgba(53, 125, 194, .13); color: #245d91; border-color: rgba(53, 125, 194, .24); }
+.app-shell[data-theme="light-blue"] .segmented-control button.active,
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button.selected {
+  color: #245f93;
+  background: #e5f0fa;
+  border-color: rgba(47, 118, 182, .24);
+}
 .app-shell[data-theme="light-blue"] .table-container,
-.app-shell[data-theme="light-blue"] table { background: #ffffff; color: #2b435c; border-color: var(--line); }
-.app-shell[data-theme="light-blue"] th { background: #edf4fb; color: #43627e; }
-.app-shell[data-theme="light-blue"] td { border-color: var(--line); color: #344f68; }
-.app-shell[data-theme="light-blue"] .progress-track { background: #dce8f3; }
-.app-shell[data-theme="light-blue"] .toggle-switch { background: #c9d8e6; }
-.app-shell[data-theme="light-blue"] .toggle-switch.active { background: #4386c1; }
+.app-shell[data-theme="light-blue"] table,
+.app-shell[data-theme="light-blue"] .journal-table { color: #304a63; background: #ffffff; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] th { color: #4c6882; background: #edf4fa; }
+.app-shell[data-theme="light-blue"] td { color: #38536c; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .journal-message { color: #38536c; }
+.app-shell[data-theme="light-blue"] .journal-message-text { color: #536c83; }
+.app-shell[data-theme="light-blue"] .journal-stat-grid .panel,
+.app-shell[data-theme="light-blue"] .journal-stat-card { background: #ffffff; }
+.app-shell[data-theme="light-blue"] .progress-track,
+.app-shell[data-theme="light-blue"] .monitor-meter,
+.app-shell[data-theme="light-blue"] .context-usage-track { background: #dce7f1; }
+.app-shell[data-theme="light-blue"] .progress-track i { background: linear-gradient(90deg, #377fba, #55a1d2); }
+.app-shell[data-theme="light-blue"] .toggle-switch { background: #c8d8e6; }
+.app-shell[data-theme="light-blue"] .toggle-switch.active { background: #4386bd; }
+.app-shell[data-theme="light-blue"] .monitor-metric-head > strong,
+.app-shell[data-theme="light-blue"] .monitor-process-row > strong,
+.app-shell[data-theme="light-blue"] .monitor-secondary-list strong,
+.app-shell[data-theme="light-blue"] .monitor-disk-list strong,
+.app-shell[data-theme="light-blue"] .hardware-live-grid b,
+.app-shell[data-theme="light-blue"] .gpu-device-metric > b { color: #294762; }
+.app-shell[data-theme="light-blue"] .monitor-sparkline { color: #418bbd; }
+.app-shell[data-theme="light-blue"] .monitor-metric-head > span,
+.app-shell[data-theme="light-blue"] .monitor-process-row > span,
+.app-shell[data-theme="light-blue"] .monitor-secondary-list span,
+.app-shell[data-theme="light-blue"] .monitor-disk-list span { color: #607991; }
+.app-shell[data-theme="light-blue"] .monitor-process-row,
+.app-shell[data-theme="light-blue"] .monitor-secondary-list > div,
+.app-shell[data-theme="light-blue"] .monitor-disk-list > div { border-color: var(--line); }
+
+/* Dialogs and overlays keep legible elevation; actual image pixels are left
+   untouched. The media viewer deliberately remains dark for neutral preview. */
 .app-shell[data-theme="light-blue"] .modal-backdrop,
-.app-shell[data-theme="light-blue"] .dialog-backdrop { background: rgba(32, 54, 77, .24); }
+.app-shell[data-theme="light-blue"] .dialog-backdrop,
+.app-shell[data-theme="light-blue"] .first-run-overlay,
+.app-shell[data-theme="light-blue"] .discovery-overlay { background: rgba(35, 57, 79, .30); }
+.app-shell[data-theme="light-blue"] .first-run-dialog,
+.app-shell[data-theme="light-blue"] .discovery-dialog {
+  color: #263f58;
+  background: linear-gradient(150deg, #ffffff, #f2f7fc);
+  border-color: rgba(49, 99, 145, .21);
+  box-shadow: 0 24px 70px rgba(29, 59, 91, .24);
+}
+.app-shell[data-theme="light-blue"] .first-run-intro,
+.app-shell[data-theme="light-blue"] .first-run-note { color: #5d748b; }
+.app-shell[data-theme="light-blue"] .first-run-grid label > span,
+.app-shell[data-theme="light-blue"] .first-run-workspace label > span { color: #405f7d; }
+.app-shell[data-theme="light-blue"] .first-run-grid input,
+.app-shell[data-theme="light-blue"] .first-run-grid select { color: #29445e; background: #ffffff; border-color: var(--line-strong); }
+.app-shell[data-theme="light-blue"] .first-run-hardware { color: #2d4964; background: #edf4fa; border-color: var(--line); }
+.app-shell[data-theme="light-blue"] .first-run-hardware small { color: #526d86; }
+.app-shell[data-theme="light-blue"] .first-run-actions { border-top-color: var(--line); }
+.app-shell[data-theme="light-blue"] .file-drop-overlay { background: rgba(226, 237, 248, .88); }
+.app-shell[data-theme="light-blue"] .file-drop-overlay > div { color: #284965; background: rgba(250, 253, 255, .98); border-color: rgba(53, 125, 194, .4); box-shadow: 0 18px 55px rgba(35, 82, 128, .15); }
+.app-shell[data-theme="light-blue"] .file-drop-overlay span { color: #526d86; }
+.app-shell[data-theme="light-blue"] .generated-media-open img,
+.app-shell[data-theme="light-blue"] .generated-video-preview-wrap { background: #101923; }
+.app-shell[data-theme="light-blue"] .generated-video-open { color: #f2f7fb; background: rgba(12, 24, 36, .86); border-color: rgba(255,255,255,.22); }
+
+/* About > Appearance: real theme previews replace the plain select box. */
+.app-shell .about-theme-field { display: grid; gap: 12px; margin: 4px 0 6px; }
+.app-shell .theme-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.app-shell .theme-picker-heading > div { display: grid; gap: 4px; min-width: 0; }
+.app-shell .theme-picker-heading > div > span { color: var(--text-primary); font-size: 12px; font-weight: 720; }
+.app-shell .theme-picker-heading small { color: var(--text-secondary); font-size: 10px; line-height: 1.45; }
+.app-shell .theme-picker-current { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 5px 9px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); background: var(--surface-2); font-size: 9px; font-weight: 700; }
+.app-shell .theme-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.app-shell .theme-choice {
+  position: relative; display: grid; grid-template-columns: 90px minmax(0,1fr) 22px; align-items: center; gap: 12px;
+  min-width: 0; min-height: 92px; padding: 10px; text-align: start; border: 1px solid var(--line-strong);
+  border-radius: 13px; color: var(--text-primary); background: var(--surface-2); cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.app-shell .theme-choice:hover { border-color: var(--accent); transform: translateY(-1px); }
+.app-shell .theme-choice:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.app-shell .theme-choice.selected { border-color: var(--accent); background: var(--surface-panel); box-shadow: 0 0 0 2px var(--focus-ring), 0 7px 18px rgba(33, 75, 116, .07); }
+.app-shell .theme-preview { height: 66px; width: 90px; display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 4px; padding: 5px; overflow: hidden; border: 1px solid rgba(43, 74, 105, .16); border-radius: 8px; }
+.app-shell .theme-preview > i { display: block; grid-row: 1; border-radius: 4px; }
+.app-shell .theme-preview > span { display: grid; align-content: start; gap: 4px; padding: 4px; border-radius: 4px; }
+.app-shell .theme-preview b { display: block; height: 5px; width: 85%; border-radius: 4px; }
+.app-shell .theme-preview b:nth-child(2) { width: 62%; }
+.app-shell .theme-preview em { display: block; width: 48%; height: 14px; margin-top: 3px; border-radius: 4px; }
+.app-shell .theme-preview-dark { background: #101a1b; border-color: #2c4547; }
+.app-shell .theme-preview-dark > i { background: linear-gradient(180deg, #1d3831, #152723); }
+.app-shell .theme-preview-dark > span { background: #172526; }
+.app-shell .theme-preview-dark b { background: #93aa9f; }
+.app-shell .theme-preview-dark em { background: #2d9876; }
+.app-shell .theme-preview-light { background: #edf4fb; border-color: #c7d7e6; }
+.app-shell .theme-preview-light > i { background: linear-gradient(180deg, #d7e7f5, #c8ddef); }
+.app-shell .theme-preview-light > span { background: #ffffff; }
+.app-shell .theme-preview-light b { background: #526d86; }
+.app-shell .theme-preview-light em { background: #397fbb; }
+.app-shell .theme-choice-copy { display: grid; gap: 5px; min-width: 0; }
+.app-shell .theme-choice-copy strong { color: var(--text-primary); font-size: 11px; font-weight: 750; }
+.app-shell .theme-choice-copy small { color: var(--text-secondary); font-size: 9px; line-height: 1.45; }
+.app-shell .theme-choice-check { display: grid; place-items: center; width: 21px; height: 21px; border: 1px solid var(--line-strong); border-radius: 50%; color: transparent; }
+.app-shell .theme-choice.selected .theme-choice-check { color: #ffffff; border-color: var(--accent); background: var(--accent); }
+
+/* Scrollbars and focus states belong to the same blue surface system. */
+.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-track { background: #edf3f9; }
+.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #b8cce0, #8daac4); border-color: #edf3f9; }
+.app-shell[data-theme="light-blue"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #8eabc5, #7196b7); }
+.app-shell[data-theme="light-blue"] * { scrollbar-color: #9fb8d0 #edf3f9; }
+.app-shell[data-theme="light-blue"] :focus-visible { outline-color: rgba(47, 118, 182, .62); }
+
+/* The detached live monitor follows the same persisted appearance selection. */
+.live-workspace-popout-root[data-theme="light-blue"] {
+  color-scheme: light;
+  --app-bg: #edf3fa;
+  --text-primary: #20364d;
+  --text-secondary: #536d86;
+  --text-tertiary: #5e758c;
+  --border-subtle: rgba(42, 75, 111, .13);
+  background: linear-gradient(145deg, #f8fbff, #eaf2fa);
+  color: #20364d;
+}
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-header { border-color: rgba(42, 75, 111, .14); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-actions button { color: #526e87; background: #f8fbff; border-color: rgba(42, 75, 111, .16); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-actions button.selected { color: #245f91; background: #e2effa; border-color: rgba(47, 118, 182, .30); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-actions button:hover { color: #244b70; border-color: rgba(47, 118, 182, .40); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-status { color: #526d86; }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-metric { color: #3c83b6; background: rgba(255,255,255,.88); border-color: rgba(42, 75, 111, .14); box-shadow: 0 4px 14px rgba(37,73,110,.045); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-log { color: #405a72; background: #f9fbfe; border-color: rgba(42,75,111,.14); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-entry { border-bottom-color: rgba(42,75,111,.10); }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-entry strong { color: #3f5b75; }
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-entry > small { color: #5e758c; }
+
+@media (max-width: 760px) {
+  .app-shell .theme-choice-grid { grid-template-columns: minmax(0,1fr); }
+  .app-shell .theme-choice { grid-template-columns: 90px minmax(0,1fr) 22px; }
+}
+@media (max-width: 420px) {
+  .app-shell .theme-picker-heading { flex-direction: column; }
+  .app-shell .theme-choice { grid-template-columns: 74px minmax(0,1fr) 21px; gap: 9px; padding: 9px; }
+  .app-shell .theme-preview { width: 74px; height: 58px; grid-template-columns: 19px minmax(0,1fr); }
+}
+
+/* Build 115 R12 — consistent visual language and theme-aware monitoring.
+   R12 strengthens separation and interaction states in both appearances. */
+.app-shell[data-theme="dark-emerald"] {
+  color-scheme: dark;
+  --line: rgba(165, 205, 190, .16);
+  --line-strong: rgba(165, 205, 190, .27);
+  --surface-panel: #142321;
+  --surface-raised: #192b28;
+  --surface-control: #101d1b;
+  --surface-muted: #20342f;
+  --monitor-dock-bg: linear-gradient(145deg, rgba(20, 38, 34, .985), rgba(11, 23, 21, .99));
+  --monitor-card-bg: linear-gradient(145deg, #1a2e29, #142520);
+  --monitor-log-bg: #091512;
+  --monitor-log-text: #afc8bc;
+  --monitor-divider: rgba(165, 205, 190, .17);
+  --chat-assistant-bg: linear-gradient(145deg, #1e493b, #142a23);
+  --chat-user-bg: linear-gradient(145deg, #263b3b, #1b2b2c);
+}
+
+.app-shell[data-theme="light-blue"] {
+  --line: rgba(39, 78, 118, .19);
+  --line-strong: rgba(39, 78, 118, .30);
+  --surface-panel: #ffffff;
+  --surface-raised: #f1f6fc;
+  --surface-control: #ffffff;
+  --monitor-dock-bg: linear-gradient(145deg, #ffffff 0%, #edf4fb 100%);
+  --monitor-card-bg: linear-gradient(150deg, #ffffff 0%, #f2f7fc 100%);
+  --monitor-log-bg: #f8fbff;
+  --monitor-log-text: #344f68;
+  --monitor-divider: rgba(39, 78, 118, .20);
+  --chat-assistant-bg: linear-gradient(145deg, #e1effb, #d4e6f6);
+  --chat-user-bg: linear-gradient(145deg, #e9eef4, #dfe7ef);
+}
+
+/* Clearer panel edges and consistent spacing between content regions. */
+.app-shell .panel,
+.app-shell .settings-panel,
+.app-shell .settings-info-panel,
+.app-shell .studio-controls,
+.app-shell .studio-results,
+.app-shell .training-step-panel,
+.app-shell .progress-panel,
+.app-shell .log-panel {
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .085), inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+.app-shell .page-section > .page-heading,
+.app-shell .chat-workspace > .chat-heading {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.app-shell .nav-item:hover,
+.app-shell .history-thread:hover {
+  border-color: var(--line);
+}
+.app-shell .nav-item.active {
+  border-color: var(--line-strong);
+}
+.app-shell input,
+.app-shell textarea,
+.app-shell select,
+.app-shell .select-control {
+  border-color: var(--line-strong);
+}
+.app-shell input:focus,
+.app-shell textarea:focus,
+.app-shell select:focus,
+.app-shell .select-control:focus-within {
+  border-color: var(--accent);
+}
+.app-shell .secondary-button,
+.app-shell .icon-button,
+.app-shell .topbar-icon,
+.app-shell .mobile-menu {
+  border-color: var(--line);
+}
+.app-shell .secondary-button:hover,
+.app-shell .icon-button:hover,
+.app-shell .topbar-icon:hover,
+.app-shell .mobile-menu:hover {
+  border-color: var(--line-strong);
+}
+
+/* Conversation navigation uses a proper chat glyph rather than an ambiguous dot. */
+.app-shell .history-thread {
+  border: 1px solid transparent;
+  transition: background .16s ease, border-color .16s ease;
+}
+.app-shell .history-item {
+  gap: 9px;
+  min-width: 0;
+}
+.app-shell .history-chat-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  color: #75cba7;
+  background: rgba(55, 130, 101, .14);
+}
+.app-shell .history-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell .history-thread.active {
+  border-color: var(--line-strong);
+  background: rgba(58, 158, 119, .12);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.app-shell[dir="rtl"] .history-thread.active { box-shadow: inset -2px 0 0 var(--accent); }
+.app-shell .history-thread.active .history-chat-icon {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: var(--accent);
+}
+.app-shell .history-delete {
+  border: 1px solid transparent;
+}
+.app-shell .history-delete:hover {
+  border-color: rgba(205, 83, 91, .24);
+}
+
+/* Chat participants are represented by matching line icons in both themes. */
+.app-shell .message-list { gap: 0; }
+.app-shell .message-row {
+  align-items: start;
+  padding: 14px 0 17px;
+  border-bottom: 1px solid var(--line);
+}
+.app-shell .message-row:last-child { border-bottom: 0; }
+.app-shell .message-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  color: #8fe0bc;
+  background: var(--chat-assistant-bg);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, .10), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.app-shell .message-avatar svg { display: block; stroke-width: 1.9; }
+.app-shell .message-avatar.user {
+  color: #b7c9d6;
+  background: var(--chat-user-bg);
+}
+.app-shell .message-meta { padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+.app-shell .message-meta strong { color: var(--text-primary); font-weight: 750; }
+
+/* Theme-specific chat accents remain restrained and consistent with the brand. */
+.app-shell[data-theme="dark-emerald"] .history-thread.active { background: rgba(50, 198, 154, .10); }
+.app-shell[data-theme="dark-emerald"] .message-avatar.assistant { border-color: rgba(76, 195, 148, .38); }
+.app-shell[data-theme="dark-emerald"] .message-avatar.user { border-color: rgba(124, 160, 174, .28); }
+.app-shell[data-theme="light-blue"] .history-chat-icon {
+  color: #2f70a8;
+  border-color: rgba(43, 97, 146, .24);
+  background: linear-gradient(145deg, #e9f3fc, #dceaf7);
+}
+.app-shell[data-theme="light-blue"] .history-thread.active {
+  border-color: rgba(42, 105, 163, .32);
+  background: linear-gradient(100deg, #e1effb, #f3f8fd);
+  box-shadow: inset 2px 0 0 #347eb8;
+}
+.app-shell[data-theme="light-blue"] .history-thread.active .history-item { color: #244e73; }
+.app-shell[data-theme="light-blue"] .history-thread.active .history-chat-icon {
+  color: #ffffff;
+  border-color: #347eb8;
+  background: linear-gradient(145deg, #438bc3, #2e6fa9);
+}
+.app-shell[data-theme="light-blue"] .message-avatar {
+  color: #ffffff;
+  border-color: rgba(39, 100, 154, .30);
+  background: linear-gradient(145deg, #4389bf, #2b659b);
+  box-shadow: 0 3px 9px rgba(39, 91, 140, .15), inset 0 1px 0 rgba(255,255,255,.25);
+}
+.app-shell[data-theme="light-blue"] .message-avatar.user {
+  color: #365b7b;
+  border-color: rgba(61, 91, 121, .24);
+  background: linear-gradient(145deg, #f3f7fb, #dfe9f3);
+}
+.app-shell[data-theme="light-blue"] .message-meta { border-bottom-color: var(--line); }
+.app-shell[data-theme="light-blue"] .message-meta strong { color: #203d58; }
+
+/* In-app monitoring dock: every surface now follows the active appearance.
+   This explicitly replaces the former hard-coded near-black log and shell. */
+.app-shell .live-workspace-dock {
+  color: var(--text-primary);
+  border: 1px solid var(--line-strong);
+  background: var(--monitor-dock-bg);
+  box-shadow: 0 22px 58px rgba(0, 0, 0, .22), 0 0 0 1px var(--line);
+}
+.app-shell .live-workspace-dock-header {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.app-shell .live-workspace-section-heading > strong,
+.app-shell .live-workspace-section-heading > div > strong { color: var(--text-primary); }
+.app-shell .live-workspace-section-heading small,
+.app-shell .live-workspace-dock-header small,
+.app-shell .live-workspace-dock-heading > span { color: var(--text-secondary); }
+.app-shell .live-workspace-metric {
+  color: var(--accent);
+  border-color: var(--line-strong);
+  background: var(--monitor-card-bg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 3px 10px rgba(0,0,0,.045);
+}
+.app-shell .live-workspace-metric > div > span { color: var(--text-secondary); }
+.app-shell .live-workspace-metric > div > strong { color: var(--text-primary); }
+.app-shell .live-workspace-log {
+  color: var(--monitor-log-text);
+  border-color: var(--line-strong);
+  background: var(--monitor-log-bg);
+}
+.app-shell .live-workspace-journal-entry { border-bottom: 1px solid var(--monitor-divider); }
+.app-shell .live-workspace-journal-entry-main strong { color: var(--text-primary); }
+.app-shell .live-workspace-journal-entry > small { color: var(--text-secondary); }
+.app-shell .live-workspace-activity-search {
+  color: var(--text-secondary);
+  border-color: var(--line-strong);
+  background: var(--surface-control);
+}
+.app-shell .live-workspace-activity-search input { color: var(--text-primary); }
+.app-shell .live-workspace-activity-filters .journal-filter-button {
+  color: var(--text-secondary);
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+.app-shell .live-workspace-activity-filters .journal-filter-button.selected {
+  color: var(--text-primary);
+  border-color: var(--accent);
+  background: var(--surface-muted);
+}
+.app-shell .live-workspace-mode-button.selected,
+.app-shell .live-workspace-trigger.active {
+  color: var(--text-primary);
+  border-color: var(--accent);
+  background: var(--green-glow);
+}
+.app-shell .live-workspace-resize-grip::after { border-color: var(--accent); }
+
+/* Detached monitor uses a complete token set of its own; it does not depend on
+   CSS variables inherited from the main window's document. */
+.live-workspace-popout-root[data-theme="dark-emerald"] {
+  color-scheme: dark;
+  --app-bg: #0c1715;
+  --text-primary: #e4eee9;
+  --text-secondary: #aec1b8;
+  --text-tertiary: #82988e;
+  --border-subtle: rgba(165, 205, 190, .19);
+  --popout-card: linear-gradient(145deg, #192d28, #14231f);
+  --popout-log: #081310;
+  --popout-log-text: #b7c9c0;
+  --popout-control: #13231f;
+  --popout-selected: rgba(50, 198, 154, .17);
+  --popout-accent: #45cb9b;
+  background: radial-gradient(ellipse at 82% -18%, rgba(32, 132, 101, .18), transparent 46%), linear-gradient(145deg, #0d1916, #0a1211);
+  color: #e4eee9;
+}
+.live-workspace-popout-root[data-theme="light-blue"] {
+  color-scheme: light;
+  --app-bg: #edf3fa;
+  --text-primary: #20364d;
+  --text-secondary: #405d78;
+  --text-tertiary: #5a738a;
+  --border-subtle: rgba(39, 78, 118, .22);
+  --popout-card: linear-gradient(150deg, #ffffff, #f0f6fc);
+  --popout-log: #f9fbfe;
+  --popout-log-text: #344f68;
+  --popout-control: #ffffff;
+  --popout-selected: #dcecf9;
+  --popout-accent: #347eb8;
+  background: radial-gradient(ellipse at 82% -18%, rgba(116, 167, 216, .22), transparent 46%), linear-gradient(145deg, #f9fbff, #e9f1f9);
+  color: #20364d;
+}
+.live-workspace-popout-root .live-workspace-popout-header {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.live-workspace-popout-root .live-workspace-popout-actions button,
+.live-workspace-popout-root .live-workspace-popout-filters button {
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+  background: var(--popout-control);
+}
+.live-workspace-popout-root .live-workspace-popout-actions button.selected,
+.live-workspace-popout-root .live-workspace-popout-filters button.selected {
+  color: var(--text-primary);
+  border-color: var(--popout-accent);
+  background: var(--popout-selected);
+}
+.live-workspace-popout-root .live-workspace-popout-actions button:hover,
+.live-workspace-popout-root .live-workspace-popout-filters button:hover {
+  border-color: var(--popout-accent);
+}
+.live-workspace-popout-root .live-workspace-popout-metric {
+  color: var(--popout-accent);
+  border-color: var(--border-subtle);
+  background: var(--popout-card);
+}
+.live-workspace-popout-root .live-workspace-popout-metric-head span { color: var(--text-secondary); }
+.live-workspace-popout-root .live-workspace-popout-metric-head strong { color: var(--text-primary); }
+.live-workspace-popout-root .live-workspace-popout-metric small { color: var(--text-tertiary); }
+.live-workspace-popout-root .live-workspace-popout-log,
+.live-workspace-popout-root .live-workspace-popout-search {
+  color: var(--popout-log-text);
+  border-color: var(--border-subtle);
+  background: var(--popout-log);
+}
+.live-workspace-popout-root .live-workspace-popout-search input { color: var(--text-primary); }
+.live-workspace-popout-root .live-workspace-popout-entry { border-bottom-color: var(--border-subtle); }
+.live-workspace-popout-root .live-workspace-popout-entry strong { color: var(--text-primary); }
+.live-workspace-popout-root .live-workspace-popout-entry > small { color: var(--text-secondary); }
+.live-workspace-popout-root .live-workspace-popout-section-title { color: var(--text-primary); }
+.live-workspace-popout-root .live-workspace-popout-status { color: var(--text-secondary); }
+.live-workspace-popout-root :focus-visible { outline: 2px solid var(--popout-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .history-thread,
+  .app-shell .message-avatar { transition: none !important; }
+}
+
+
+/* Build 115 R13 — match the original dark-theme structure in Light Blue.
+   The light appearance uses the same component hierarchy, with higher-contrast
+   blue/indigo outlines rather than flattening nested surfaces into white. */
+.app-shell[data-theme="light-blue"] {
+  --line: rgba(43, 76, 116, .25);
+  --line-strong: rgba(43, 76, 116, .39);
+  --border: rgba(43, 76, 116, .27);
+  --border-subtle: rgba(43, 76, 116, .18);
+  --surface-base: #edf3fa;
+  --surface-panel: #ffffff;
+  --surface-raised: #f5f8fd;
+  --surface-control: #ffffff;
+  --surface-muted: #e7eff9;
+  --accent: #347db9;
+  --accent-secondary: #7768b5;
+  --focus-ring: rgba(58, 118, 179, .25);
+}
+
+/* Explicit edges for nested cards and controls: same hierarchy as Dark Emerald. */
+.app-shell[data-theme="light-blue"] .panel,
+.app-shell[data-theme="light-blue"] .training-step-panel,
+.app-shell[data-theme="light-blue"] .progress-panel,
+.app-shell[data-theme="light-blue"] .log-panel,
+.app-shell[data-theme="light-blue"] .training-compute-panel,
+.app-shell[data-theme="light-blue"] .training-validation-panel,
+.app-shell[data-theme="light-blue"] .training-data-collection-panel,
+.app-shell[data-theme="light-blue"] .lora-tools-panel,
+.app-shell[data-theme="light-blue"] .settings-panel,
+.app-shell[data-theme="light-blue"] .settings-info-panel,
+.app-shell[data-theme="light-blue"] .studio-controls,
+.app-shell[data-theme="light-blue"] .studio-results,
+.app-shell[data-theme="light-blue"] .model-card,
+.app-shell[data-theme="light-blue"] .mode-option,
+.app-shell[data-theme="light-blue"] .method-card,
+.app-shell[data-theme="light-blue"] .training-data-category,
+.app-shell[data-theme="light-blue"] .training-data-folder,
+.app-shell[data-theme="light-blue"] .training-data-footnote,
+.app-shell[data-theme="light-blue"] .hardware-summary-item,
+.app-shell[data-theme="light-blue"] .hardware-gpu-row,
+.app-shell[data-theme="light-blue"] .monitor-metric-card,
+.app-shell[data-theme="light-blue"] .monitor-process-panel,
+.app-shell[data-theme="light-blue"] .monitor-secondary-panel,
+.app-shell[data-theme="light-blue"] .voice-tool-card,
+.app-shell[data-theme="light-blue"] .voice-tts-panel,
+.app-shell[data-theme="light-blue"] .generated-item,
+.app-shell[data-theme="light-blue"] .local-model-inventory-item,
+.app-shell[data-theme="light-blue"] .model-catalog-item,
+.app-shell[data-theme="light-blue"] .discovery-asset-card {
+  border-color: var(--line-strong);
+  box-shadow: 0 5px 16px rgba(39, 73, 108, .055), inset 0 1px 0 rgba(255,255,255,.92);
+}
+
+.app-shell[data-theme="light-blue"] .training-compute-panel,
+.app-shell[data-theme="light-blue"] .training-validation-panel,
+.app-shell[data-theme="light-blue"] .training-data-folder,
+.app-shell[data-theme="light-blue"] .training-data-footnote,
+.app-shell[data-theme="light-blue"] .training-state-help,
+.app-shell[data-theme="light-blue"] .training-state-overview,
+.app-shell[data-theme="light-blue"] .training-progress-block,
+.app-shell[data-theme="light-blue"] .engine-config-mini,
+.app-shell[data-theme="light-blue"] .journal-toolbar-v2,
+.app-shell[data-theme="light-blue"] .model-catalog-item-head {
+  border-color: rgba(48, 91, 137, .25);
+}
+
+.app-shell[data-theme="light-blue"] .training-compute-panel,
+.app-shell[data-theme="light-blue"] .training-validation-panel,
+.app-shell[data-theme="light-blue"] .training-state-help {
+  background: linear-gradient(145deg, #f1f6fc 0%, #eaf1fa 100%);
+  border: 1px solid rgba(48, 91, 137, .27);
+  border-radius: 11px;
+}
+.app-shell[data-theme="light-blue"] .training-state-help {
+  border-left: 3px solid #4789bf;
+  color: #405d78;
+}
+.app-shell[data-theme="light-blue"] .training-state-overview {
+  padding: 10px;
+  border: 1px solid rgba(48, 91, 137, .24);
+  border-radius: 11px;
+  background: #f7faff;
+}
+.app-shell[data-theme="light-blue"] .training-state-overview p,
+.app-shell[data-theme="light-blue"] .training-state-help,
+.app-shell[data-theme="light-blue"] .training-compute-hybrid-note,
+.app-shell[data-theme="light-blue"] .training-compute-no-gpu { color: #506b85; }
+.app-shell[data-theme="light-blue"] .training-state-icon {
+  color: #ffffff;
+  background: linear-gradient(145deg, #4a8cc2, #386ca8);
+  border: 1px solid rgba(40, 91, 145, .34);
+}
+.app-shell[data-theme="light-blue"] .progress-panel .loss-panel,
+.app-shell[data-theme="light-blue"] .loss-panel {
+  color: #2e4a66;
+  background: linear-gradient(150deg, #f8fbff, #edf3fa);
+  border: 1px solid rgba(48, 91, 137, .31);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .progress-panel .loss-heading strong { color: #2c4864; }
+.app-shell[data-theme="light-blue"] .progress-panel .loss-heading span,
+.app-shell[data-theme="light-blue"] .progress-panel .loss-empty { color: #5b748d; }
+.app-shell[data-theme="light-blue"] .loss-chart { color: #477eb7; }
+.app-shell[data-theme="light-blue"] .training-progress-block > div > b { color: #2c6fa9; }
+.app-shell[data-theme="light-blue"] .training-progress-block > div { color: #526e89; }
+.app-shell[data-theme="light-blue"] .progress-track,
+.app-shell[data-theme="light-blue"] .monitor-meter,
+.app-shell[data-theme="light-blue"] .context-usage-track {
+  border: 1px solid rgba(48, 91, 137, .29);
+  background: linear-gradient(90deg, #e1eaf4, #e5e9f4);
+  box-shadow: inset 0 1px 2px rgba(39, 73, 108, .10);
+}
+.app-shell[data-theme="light-blue"] .progress-track i {
+  background: linear-gradient(90deg, #367fba, #568fcb 70%, #8476bd);
+  box-shadow: 0 0 7px rgba(75, 126, 181, .20);
+}
+
+/* Native range controls are restyled as proper bordered sliders in WebView2. */
+.app-shell[data-theme="light-blue"] input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  accent-color: #397fbb;
+  cursor: pointer;
+}
+.app-shell[data-theme="light-blue"] input[type="range"]::-webkit-slider-runnable-track {
+  height: 7px;
+  border: 1px solid rgba(48, 91, 137, .36);
+  border-radius: 999px;
+  background: linear-gradient(90deg, #dce9f6, #e4e6f4);
+  box-shadow: inset 0 1px 2px rgba(39, 73, 108, .10);
+}
+.app-shell[data-theme="light-blue"] input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 17px;
+  height: 17px;
+  margin-top: -6px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #438bc5, #716ab5);
+  box-shadow: 0 0 0 1px rgba(48, 91, 137, .50), 0 2px 6px rgba(36, 76, 120, .25);
+}
+.app-shell[data-theme="light-blue"] input[type="range"]::-moz-range-track {
+  height: 7px;
+  border: 1px solid rgba(48, 91, 137, .36);
+  border-radius: 999px;
+  background: linear-gradient(90deg, #dce9f6, #e4e6f4);
+  box-shadow: inset 0 1px 2px rgba(39, 73, 108, .10);
+}
+.app-shell[data-theme="light-blue"] input[type="range"]::-moz-range-progress {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #367fba, #8476bd);
+}
+.app-shell[data-theme="light-blue"] input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #438bc5, #716ab5);
+  box-shadow: 0 0 0 1px rgba(48, 91, 137, .50), 0 2px 6px rgba(36, 76, 120, .25);
+}
+.app-shell[data-theme="light-blue"] input[type="range"]:focus-visible { outline: 2px solid #4b83ba; outline-offset: 4px; }
+.app-shell[data-theme="light-blue"] input[type="checkbox"],
+.app-shell[data-theme="light-blue"] input[type="radio"] { accent-color: #397fbb; }
+.app-shell[data-theme="light-blue"] input:not([type="range"]),
+.app-shell[data-theme="light-blue"] select,
+.app-shell[data-theme="light-blue"] textarea {
+  border-color: rgba(48, 91, 137, .34);
+  box-shadow: inset 0 1px 2px rgba(39, 73, 108, .045);
+}
+.app-shell[data-theme="light-blue"] input:not([type="range"]):focus,
+.app-shell[data-theme="light-blue"] select:focus,
+.app-shell[data-theme="light-blue"] textarea:focus {
+  border-color: #4384bd;
+  box-shadow: 0 0 0 3px rgba(66, 130, 188, .16);
+}
+
+/* The expandable training console used a fixed dark background in R12. */
+.app-shell[data-theme="light-blue"] .training-page .training-log-panel {
+  color: #2d4863;
+  background: linear-gradient(155deg, #ffffff 0%, #f3f7fc 100%);
+  border: 1px solid rgba(43, 76, 116, .34);
+  box-shadow: 0 7px 20px rgba(37, 73, 110, .08), inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .training-page .training-log-panel.expanded {
+  color: #29445f;
+  background: linear-gradient(155deg, #ffffff 0%, #edf3fa 100%);
+  border-color: rgba(48, 91, 137, .48);
+  box-shadow: 0 24px 70px rgba(32, 63, 96, .24), 0 0 0 1px rgba(75, 126, 181, .10);
+}
+.app-shell[data-theme="light-blue"] .training-page .training-log-heading {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(48, 91, 137, .25);
+}
+.app-shell[data-theme="light-blue"] .training-page .training-log-heading strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .training-page .training-log-heading small { color: #58728b; }
+.app-shell[data-theme="light-blue"] .training-page .training-live-log {
+  color: #354f69;
+  background: #f5f8fc;
+  border: 1px solid rgba(48, 91, 137, .31);
+  border-radius: 9px;
+  box-shadow: inset 0 1px 3px rgba(39, 73, 108, .055);
+}
+.app-shell[data-theme="light-blue"] .training-page .training-live-log > div {
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(48, 91, 137, .12);
+}
+.app-shell[data-theme="light-blue"] .training-page .training-live-log > div:last-child { border-bottom: 0; }
+.app-shell[data-theme="light-blue"] .training-page .training-live-log > div > span { color: #397fbb; }
+.app-shell[data-theme="light-blue"] .training-page .training-live-log pre { color: #354f69; }
+.app-shell[data-theme="light-blue"] .training-page .training-live-log .muted-text { color: #647d94; }
+
+/* The Training > Process Journal destination must follow Light Blue too. */
+.app-shell[data-theme="light-blue"] .journal-page .journal-table-panel {
+  color: #2d4863;
+  background: #ffffff;
+  border: 1px solid rgba(43, 76, 116, .34);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-toolbar-v2 { border-bottom-color: rgba(43, 76, 116, .27); }
+.app-shell[data-theme="light-blue"] .journal-page .journal-filter-button {
+  color: #405d78;
+  background: #f4f8fc;
+  border: 1px solid rgba(43, 76, 116, .31);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-filter-button:hover {
+  color: #244e76;
+  background: #eaf2fa;
+  border-color: rgba(54, 117, 174, .48);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-filter-button.selected {
+  color: #244f79;
+  background: linear-gradient(140deg, #e2effa, #eaeafa);
+  border-color: rgba(56, 111, 170, .52);
+  box-shadow: inset 0 0 0 1px rgba(56, 111, 170, .10);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-search-v2 {
+  color: #55718b;
+  background: #ffffff;
+  border: 1px solid rgba(43, 76, 116, .34);
+  box-shadow: inset 0 1px 2px rgba(39, 73, 108, .05);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-search-v2 input {
+  color: #2d4863;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-clear-v2 {
+  color: #a34450;
+  background: #fff7f7;
+  border: 1px solid rgba(163, 68, 80, .32);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-table {
+  color: #2d4863;
+  background: #ffffff;
+  border: 1px solid rgba(43, 76, 116, .30);
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-table th {
+  color: #365875;
+  background: #eaf2fa;
+  border-bottom: 1px solid rgba(43, 76, 116, .30);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-table td {
+  color: #3a566f;
+  background: #ffffff;
+  border-bottom: 1px solid rgba(43, 76, 116, .18);
+}
+.app-shell[data-theme="light-blue"] .journal-page .journal-table tbody tr:nth-child(even) td { background: #f7faff; }
+.app-shell[data-theme="light-blue"] .journal-page .journal-row-details { color: #376fa3; }
+.app-shell[data-theme="light-blue"] .journal-page .journal-row-details summary { color: #2e70a9; }
+.app-shell[data-theme="light-blue"] .journal-page .journal-row-details p {
+  color: #344f68;
+  background: #f3f7fc;
+  border: 1px solid rgba(43, 76, 116, .27);
+}
+.app-shell[data-theme="light-blue"] .journal-page .type-pill {
+  color: #3d5c79;
+  background: #eaf1f8;
+  border: 1px solid rgba(43, 76, 116, .20);
+}
+.app-shell[data-theme="light-blue"] .journal-page .status-text { color: #4e6b85; }
+.app-shell[data-theme="light-blue"] .journal-page .status-text.completed { color: #19764f; }
+.app-shell[data-theme="light-blue"] .journal-page .status-text.failed,
+.app-shell[data-theme="light-blue"] .journal-page .status-text.cancelled { color: #ad4350; }
+.app-shell[data-theme="light-blue"] .journal-page .empty-table { color: #5a748d; }
+
+
+/* Build 115 R14 — finish high-contrast Light Blue surfaces across the product.
+   Keep the Dark Emerald component geometry and hierarchy; only palette and
+   contrast change. This is a restrained workstation palette, not a glow-heavy
+   decorative theme. */
+.app-shell[data-theme="light-blue"] {
+  --bg: #e7eef6;
+  --bg-soft: #dce6f0;
+  --panel: #ffffff;
+  --panel-2: #f3f7fb;
+  --panel-3: #e5edf5;
+  --line: #a7b9cb;
+  --line-strong: #718ca8;
+  --text: #203449;
+  --text-primary: #203449;
+  --muted: #405971;
+  --muted-2: #526a80;
+  --text-secondary: #405971;
+  --text-tertiary: #526a80;
+  --text-muted: #526a80;
+  --accent: #2f6fa8;
+  --green: #2f6fa8;
+  --green-2: #265f95;
+  --green-glow: rgba(47, 111, 168, .17);
+  --focus-ring: rgba(47, 111, 168, .28);
+  --surface-base: #edf3f9;
+  --surface-panel: #ffffff;
+  --surface-raised: #f4f7fb;
+  --surface-control: #ffffff;
+  --surface-2: #edf3f9;
+  --surface-3: #e3ebf4;
+  --surface-muted: #e0e9f2;
+  --border: #8da4bb;
+  --border-subtle: #b7c6d5;
+  background: linear-gradient(135deg, #e7eef6 0%, #edf3f9 52%, #e5edf6 100%);
+  color: #203449;
+}
+
+/* Media Studio tabs and its task banner were retaining their original dark fills. */
+.app-shell[data-theme="light-blue"] .studio-mode-tabs {
+  background: #e2eaf3;
+  border: 1px solid #718ca8;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 6px rgba(34, 61, 91, .07);
+}
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button {
+  color: #405971;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button:hover {
+  color: #203f5d;
+  background: #d4e2f0;
+  border-color: #9aafc4;
+}
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button.selected {
+  color: #ffffff;
+  background: linear-gradient(135deg, #356fa7, #5f60a0);
+  border-color: #315f91;
+  box-shadow: 0 2px 5px rgba(38, 75, 118, .20), inset 0 1px 0 rgba(255,255,255,.22);
+}
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button.selected svg { color: #ffffff; }
+.app-shell[data-theme="light-blue"] .studio-stage-strip {
+  color: #203449;
+  background: linear-gradient(110deg, #ffffff 0%, #edf3f9 54%, #e5edf6 100%);
+  border: 1px solid #718ca8;
+  box-shadow: inset 0 1px 0 #ffffff, 0 5px 15px rgba(37, 68, 101, .07);
+}
+.app-shell[data-theme="light-blue"] .studio-preview-frame {
+  background: linear-gradient(145deg, #e3edf7, #d6e2ef);
+  border: 1px solid #829bb4;
+  box-shadow: inset 0 1px 3px rgba(42, 69, 98, .10);
+}
+.app-shell[data-theme="light-blue"] .studio-preview-frame span {
+  border-color: #467eaf;
+  background: linear-gradient(135deg, rgba(65, 130, 185, .19), rgba(104, 96, 166, .10));
+  box-shadow: none;
+}
+.app-shell[data-theme="light-blue"] .studio-preview-frame span::after { border-color: rgba(71, 106, 151, .45); }
+.app-shell[data-theme="light-blue"] .studio-stage-copy strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .studio-stage-copy small { color: #526a80; }
+.app-shell[data-theme="light-blue"] .studio-stage-copy .eyebrow { color: #2f6fa8; }
+.app-shell[data-theme="light-blue"] .studio-stage-engine { color: #405971; }
+.app-shell[data-theme="light-blue"] .studio-stage-engine i { background: #2f8a68; box-shadow: 0 0 0 3px rgba(47, 138, 104, .12); }
+.app-shell[data-theme="light-blue"] .studio-engine-settings {
+  color: #203449;
+  background: #f6f9fc;
+  border: 1px solid #829ab2;
+  box-shadow: 0 4px 12px rgba(37, 68, 101, .055);
+}
+.app-shell[data-theme="light-blue"] .studio-engine-settings > summary { color: #304b64; }
+.app-shell[data-theme="light-blue"] .studio-engine-settings > summary > svg:last-child { color: #466987; }
+.app-shell[data-theme="light-blue"] .studio-engine-settings[open] > summary {
+  color: #234b70;
+  background: #e6eff8;
+  border-bottom: 1px solid #9aafc4;
+}
+.app-shell[data-theme="light-blue"] .studio-engine-settings-icon {
+  color: #ffffff;
+  background: linear-gradient(145deg, #397db3, #5f60a0);
+  border-color: #315f91;
+}
+.app-shell[data-theme="light-blue"] .studio-engine-settings-copy strong { color: #203c57; }
+.app-shell[data-theme="light-blue"] .studio-engine-settings-copy small { color: #526a80; }
+.app-shell[data-theme="light-blue"] .studio-engine-settings-summary-action {
+  color: #365f86;
+  background: #edf3f9;
+  border-color: #8ba3bb;
+}
+.app-shell[data-theme="light-blue"] .studio-engine-settings-body { background: #f8fafc; }
+.app-shell[data-theme="light-blue"] .studio-extra-components,
+.app-shell[data-theme="light-blue"] .studio-image-advanced,
+.app-shell[data-theme="light-blue"] .studio-video-advanced {
+  color: #304b64;
+  background: #edf3f9;
+  border: 1px solid #9aafc4;
+  border-radius: 9px;
+}
+.app-shell[data-theme="light-blue"] .studio-extra-components > summary,
+.app-shell[data-theme="light-blue"] .studio-image-advanced > summary,
+.app-shell[data-theme="light-blue"] .studio-video-advanced > summary { color: #2f6192; }
+.app-shell[data-theme="light-blue"] .studio-resource-panel {
+  color: #304b64;
+  background: #edf3f9;
+  border: 1px solid #8da4bb;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-heading strong { color: #294762; }
+
+/* Workflow and informational callouts use a readable blue-gray surface. */
+.app-shell[data-theme="light-blue"] .info-row,
+.app-shell[data-theme="light-blue"] .inline-note,
+.app-shell[data-theme="light-blue"] .catalog-guidance,
+.app-shell[data-theme="light-blue"] .workflow-guidance,
+.app-shell[data-theme="light-blue"] .voice-page .inline-note,
+.app-shell[data-theme="light-blue"] .voice-page .workflow-guidance {
+  color: #304b64;
+  background: #e8f0f8;
+  border: 1px solid #8da5bd;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.75);
+}
+.app-shell[data-theme="light-blue"] .info-row svg,
+.app-shell[data-theme="light-blue"] .inline-note svg,
+.app-shell[data-theme="light-blue"] .catalog-guidance svg,
+.app-shell[data-theme="light-blue"] .workflow-guidance svg { color: #356fa7; }
+.app-shell[data-theme="light-blue"] .voice-page .inline-note { line-height: 1.65; }
+.app-shell[data-theme="light-blue"] .voice-page .workflow-guidance p { color: #405971; }
+
+/* Model Hub: visible provider tile, catalog cards, tags and endpoint states. */
+.app-shell[data-theme="light-blue"] .models-page .provider-logo,
+.app-shell[data-theme="light-blue"] .provider-logo {
+  color: #ffffff;
+  background: linear-gradient(145deg, #397fb6, #5f60a0);
+  border: 1px solid #315f91;
+  box-shadow: 0 3px 8px rgba(40, 77, 117, .16);
+}
+.app-shell[data-theme="light-blue"] .provider-logo svg { color: #ffffff; stroke: currentColor; }
+.app-shell[data-theme="light-blue"] .model-card {
+  color: #203449;
+  background: linear-gradient(155deg, #ffffff, #f3f7fb);
+  border: 1px solid #8299b2;
+  box-shadow: 0 5px 15px rgba(35, 67, 100, .07);
+}
+.app-shell[data-theme="light-blue"] .model-card.current {
+  border-color: #3c78ad;
+  box-shadow: inset 0 0 0 1px rgba(47,111,168,.20), 0 5px 15px rgba(35,67,100,.07);
+}
+.app-shell[data-theme="light-blue"] .model-card h3 { color: #203449; }
+.app-shell[data-theme="light-blue"] .model-card .provider-meta,
+.app-shell[data-theme="light-blue"] .model-card-top > span,
+.app-shell[data-theme="light-blue"] .model-card .profile-model-select label { color: #405971; }
+.app-shell[data-theme="light-blue"] .model-catalog-panel {
+  color: #203449;
+  background: #f7fafd;
+  border: 1px solid #718ca8;
+  box-shadow: 0 7px 20px rgba(35,67,100,.07);
+}
+.app-shell[data-theme="light-blue"] .model-catalog-panel .panel-title strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .model-catalog-panel .panel-title small { color: #405971; }
+.app-shell[data-theme="light-blue"] .model-catalog-search input {
+  color: #203449;
+  background: #ffffff;
+  border: 1px solid #718ca8;
+}
+.app-shell[data-theme="light-blue"] .model-catalog-item {
+  color: #203449;
+  background: #ffffff;
+  border: 1px solid #8299b2;
+  box-shadow: 0 3px 10px rgba(35,67,100,.055);
+}
+.app-shell[data-theme="light-blue"] .model-catalog-item-head { border-bottom: 1px solid #a7b9cb; }
+.app-shell[data-theme="light-blue"] .model-catalog-item-head strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .model-catalog-item-head a { color: #245f96; text-decoration: underline; text-underline-offset: 2px; }
+.app-shell[data-theme="light-blue"] .model-catalog-meta span {
+  color: #304b64;
+  background: #e6eef7;
+  border: 1px solid #a0b4c8;
+}
+.app-shell[data-theme="light-blue"] .model-catalog-item small { color: #405971; }
+.app-shell[data-theme="light-blue"] .model-catalog-files { border-top-color: #a7b9cb; }
+.app-shell[data-theme="light-blue"] .model-card-top > span { color: #405971; }
+
+/* Chat source code is intentionally a separate surface from message prose. */
+.app-shell[data-theme="light-blue"] .chat-code-window {
+  color: #203449;
+  background: #e3ebf4;
+  border: 1px solid #718ca8;
+  box-shadow: 0 4px 13px rgba(35,67,100,.09), inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .chat-code-toolbar {
+  color: #304b64;
+  background: #d5e1ed;
+  border-bottom: 1px solid #8ba2b9;
+}
+.app-shell[data-theme="light-blue"] .chat-code-language { color: #294f73; }
+.app-shell[data-theme="light-blue"] .chat-code-copy {
+  color: #ffffff;
+  background: #356fa7;
+  border: 1px solid #285d91;
+}
+.app-shell[data-theme="light-blue"] .chat-code-copy:hover { color: #ffffff; background: #285d91; border-color: #204e7b; }
+.app-shell[data-theme="light-blue"] .chat-code-window pre {
+  color: #203449;
+  background: #f7f9fc;
+  border-top: 1px solid #ffffff;
+}
+.app-shell[data-theme="light-blue"] .chat-code-window code { color: inherit; }
+
+/* FAQ, Settings storage information and About all receive visible separation. */
+.app-shell[data-theme="light-blue"] .faq-item {
+  color: #203449;
+  background: #ffffff;
+  border: 1px solid #8299b2;
+  box-shadow: 0 3px 10px rgba(35,67,100,.055);
+}
+.app-shell[data-theme="light-blue"] .faq-item > summary { color: #203c57; }
+.app-shell[data-theme="light-blue"] .faq-item > summary::marker { color: #356fa7; }
+.app-shell[data-theme="light-blue"] .faq-item[open] { background: #f2f6fb; border-color: #6385a7; }
+.app-shell[data-theme="light-blue"] .faq-item > p { color: #405971; border-top: 1px solid #bac8d6; padding-top: 10px; }
+.app-shell[data-theme="light-blue"] .settings-page .settings-panel,
+.app-shell[data-theme="light-blue"] .settings-page .settings-info-panel,
+.app-shell[data-theme="light-blue"] .about-page .about-panel {
+  color: #203449;
+  background: linear-gradient(155deg, #ffffff 0%, #f5f8fc 100%);
+  border: 1px solid #8299b2;
+  box-shadow: 0 5px 16px rgba(35,67,100,.06), inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .about-page .about-meta-row {
+  color: #405971;
+  border-bottom: 1px solid #a7b9cb;
+}
+.app-shell[data-theme="light-blue"] .about-page .about-meta-row strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .about-page .about-caption { color: #405971; border-top: 1px solid #a7b9cb; padding-top: 10px; }
+.app-shell[data-theme="light-blue"] .about-page .panel-title { padding-bottom: 10px; border-bottom: 1px solid #a7b9cb; }
+.app-shell[data-theme="light-blue"] .about-page .panel-title strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .about-page .panel-title small { color: #405971; }
+.app-shell[data-theme="light-blue"] .about-page .panel-title > svg { color: #356fa7; }
+.app-shell[data-theme="light-blue"] .storage-root-row {
+  color: #203449;
+  background: #e6eef7;
+  border: 1px solid #718ca8;
+  box-shadow: inset 0 1px 2px rgba(35,67,100,.06);
+}
+.app-shell[data-theme="light-blue"] .storage-root-row > span { color: #304b64; }
+.app-shell[data-theme="light-blue"] .storage-root-row code { color: #1d3852; font-weight: 650; }
+.app-shell[data-theme="light-blue"] .storage-refresh-meta {
+  color: #405971;
+  background: #edf3f9;
+  border: 1px solid #9aafc4;
+}
+.app-shell[data-theme="light-blue"] .storage-refresh-meta > span { color: #405971; }
+.app-shell[data-theme="light-blue"] .about-page .storage-location-row { border-bottom: 1px solid #b1c0cf; }
+.app-shell[data-theme="light-blue"] .about-page .storage-location-row strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .about-page .storage-location-row small { color: #405971; }
+.app-shell[data-theme="light-blue"] .about-page .storage-location-row > span { color: #294b68; }
+.app-shell[data-theme="light-blue"] .about-page .qa-event-row { border-bottom: 1px solid #b1c0cf; }
+
+/* Global light-mode text and icon fallback: prevent fixed dark-theme colors
+   leaking into less common panels without flattening component-specific states. */
+.app-shell[data-theme="light-blue"] .panel-title > svg,
+.app-shell[data-theme="light-blue"] .panel-title > button,
+.app-shell[data-theme="light-blue"] .help-dot { color: #356fa7; }
+.app-shell[data-theme="light-blue"] .field-label,
+.app-shell[data-theme="light-blue"] .settings-row > span,
+.app-shell[data-theme="light-blue"] .field-block > span,
+.app-shell[data-theme="light-blue"] .field-block > label,
+.app-shell[data-theme="light-blue"] .path-field label,
+.app-shell[data-theme="light-blue"] .settings-grid label > span,
+.app-shell[data-theme="light-blue"] .add-profile-grid label,
+.app-shell[data-theme="light-blue"] .profile-model-select label { color: #304b64; }
+.app-shell[data-theme="light-blue"] .helper-note,
+.app-shell[data-theme="light-blue"] .field-block small,
+.app-shell[data-theme="light-blue"] .path-field small,
+.app-shell[data-theme="light-blue"] .settings-grid small,
+.app-shell[data-theme="light-blue"] .toggle-row small { color: #526a80; }
+.app-shell[data-theme="light-blue"] .storage-location-row { border-bottom-color: #b1c0cf; }
+.app-shell[data-theme="light-blue"] .storage-location-row strong { color: #203449; }
+.app-shell[data-theme="light-blue"] .storage-location-row small { color: #405971; }
+.app-shell[data-theme="light-blue"] .storage-location-row > span { color: #294b68; }
+.app-shell[data-theme="light-blue"] .about-theme-field,
+.app-shell[data-theme="light-blue"] .theme-choice { color: #203449; }
+
+/* Build 115 R15 — use the AZ blue/indigo identity for neutral and active UI
+   states in Light Blue. Green is no longer used as a decorative accent here;
+   semantic warning/error colors remain amber/red where they communicate risk. */
+.app-shell[data-theme="light-blue"] {
+  --az-accent: #2f6fa8;
+  --az-accent-strong: #245782;
+  --az-accent-soft: #e3eef8;
+  --az-accent-indigo: #6b63a6;
+  --az-neutral-dot: #7189a1;
+  --monitor-series: #397bb7;
+  --monitor-series-secondary: #7068ad;
+}
+
+/* Main Monitor: remove inherited emerald meter fills, labels and live markers. */
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-live-state,
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-live-state.is-live {
+  color: #2d679c;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-live-state.is-live i {
+  background: #347db9;
+  box-shadow: 0 0 0 3px rgba(52, 125, 185, .16);
+}
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-meter {
+  background: #d7e2ed;
+  border: 1px solid #9aafc4;
+  box-shadow: inset 0 1px 2px rgba(35, 63, 91, .08);
+}
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-meter i {
+  background: linear-gradient(90deg, #347db9 0%, #587fc1 58%, #7169ad 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+}
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-sparkline {
+  color: #397bb7;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-metric-head > span svg,
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-toolbar button svg,
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-hardware-panel .panel-title > svg,
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-secondary-panel .panel-title > svg {
+  color: #356fa7;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .monitor-gpu-diagnostic > svg {
+  color: #356fa7;
+}
+
+/* Both embedded and detached Live Workspace use the same AZ telemetry colors. */
+.app-shell[data-theme="light-blue"] .live-workspace-trigger-dot {
+  background: #347db9;
+  box-shadow: 0 0 0 3px rgba(52, 125, 185, .15);
+}
+.app-shell[data-theme="light-blue"] .live-workspace-metric {
+  color: #397bb7;
+  border-color: #9aafc4;
+}
+.app-shell[data-theme="light-blue"] .live-workspace-metric > svg,
+.app-shell[data-theme="light-blue"] .live-workspace-metric svg polyline {
+  color: #397bb7;
+  stroke: #397bb7;
+}
+.app-shell[data-theme="light-blue"] .live-workspace-log > div > span {
+  color: #356fa7;
+}
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-metric {
+  color: #397bb7;
+  border-color: #9aafc4;
+}
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-metric svg polyline {
+  stroke: #397bb7;
+}
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-log > div > span {
+  color: #356fa7;
+}
+.live-workspace-popout-root[data-theme="light-blue"] .live-workspace-popout-status {
+  color: #426783;
+}
+
+/* Training: neutral idle/off states must not look like successful/green states. */
+.app-shell[data-theme="light-blue"] .training-page .training-state-title {
+  color: #263f58;
+}
+.app-shell[data-theme="light-blue"] .training-page .training-state-icon {
+  color: #2f6fa8;
+  background: #e3eef8;
+  border: 1px solid #9bb7d1;
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .training-page .training-state-pill.idle {
+  color: #536d86;
+  background: #edf3f9;
+  border-color: #a7b9cb;
+}
+.app-shell[data-theme="light-blue"] .training-page .training-state-pill.idle i {
+  background: #7189a1;
+  box-shadow: none;
+}
+.app-shell[data-theme="light-blue"] .training-page .training-state-pill.running {
+  color: #285f91;
+  background: #e5f0fa;
+  border-color: #8eacc8;
+}
+.app-shell[data-theme="light-blue"] .training-page .training-state-pill.running i {
+  background: #347db9;
+  box-shadow: 0 0 0 3px rgba(52, 125, 185, .14);
+}
+.app-shell[data-theme="light-blue"] .training-data-heading-icon {
+  color: #2f6fa8;
+  background: #e3eef8;
+  border-color: #9bb7d1;
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .training-data-state:not(.enabled) {
+  color: #536d86;
+  background: #edf3f9;
+  border-color: #a7b9cb;
+}
+.app-shell[data-theme="light-blue"] .training-data-state:not(.enabled) > i {
+  background: #7189a1;
+  box-shadow: none;
+}
+.app-shell[data-theme="light-blue"] .training-data-state.enabled {
+  color: #285f91;
+  background: #e5f0fa;
+  border-color: #8eacc8;
+}
+.app-shell[data-theme="light-blue"] .training-data-state.enabled > i {
+  background: #347db9;
+  box-shadow: 0 0 0 3px rgba(52, 125, 185, .14);
+}
+.app-shell[data-theme="light-blue"] .training-data-category-icon,
+.app-shell[data-theme="light-blue"] .training-data-footnote svg,
+.app-shell[data-theme="light-blue"] .training-page .panel-title > svg,
+.app-shell[data-theme="light-blue"] .training-page .help-dot {
+  color: #356fa7;
+}
+.app-shell[data-theme="light-blue"] .training-page .positive-text,
+.app-shell[data-theme="light-blue"] .training-page .method-state.ready {
+  color: #2d679c;
+}
+
+/* Context meter: use a distinct blue-gray surface instead of the dark legacy fill. */
+.app-shell[data-theme="light-blue"] .context-usage-meter {
+  color: #425f7b;
+  background: #f5f8fc;
+  border: 1px solid #91a9c1;
+  box-shadow: 0 2px 7px rgba(39, 73, 108, .06), inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .context-usage-meta,
+.app-shell[data-theme="light-blue"] .context-usage-meta strong {
+  color: #294762;
+}
+.app-shell[data-theme="light-blue"] .context-usage-track {
+  background: #d7e2ed;
+  border: 1px solid #a7b9cb;
+}
+.app-shell[data-theme="light-blue"] .context-usage-track span {
+  background: linear-gradient(90deg, #347db9, #6b63a6);
+}
+.app-shell[data-theme="light-blue"] .context-usage-meter.warning {
+  color: #815c23;
+  background: #fff9eb;
+  border-color: #d7bd85;
+}
+.app-shell[data-theme="light-blue"] .context-usage-meter.high {
+  color: #86502a;
+  background: #fff4eb;
+  border-color: #d9a77f;
+}
+.app-shell[data-theme="light-blue"] .context-usage-meter.critical {
+  color: #913c48;
+  background: #fff1f2;
+  border-color: #d99aa1;
+}
+.app-shell[data-theme="light-blue"] .context-usage-meter.warning .context-usage-meta strong,
+.app-shell[data-theme="light-blue"] .context-usage-meter.high .context-usage-meta strong,
+.app-shell[data-theme="light-blue"] .context-usage-meter.critical .context-usage-meta strong {
+  color: inherit;
+}
+
+/* All neutral control icons follow the AZ mark in Light Blue. */
+.app-shell[data-theme="light-blue"] .field-block > span svg,
+.app-shell[data-theme="light-blue"] .field-block > label svg,
+.app-shell[data-theme="light-blue"] .settings-grid label svg,
+.app-shell[data-theme="light-blue"] .form-two-col label svg,
+.app-shell[data-theme="light-blue"] .path-field label svg,
+.app-shell[data-theme="light-blue"] .add-profile-grid label svg,
+.app-shell[data-theme="light-blue"] .profile-model-select label svg {
+  color: #356fa7;
+}
+.app-shell[data-theme="light-blue"] select,
+.app-shell[data-theme="light-blue"] select option {
+  color: #263e56;
+  background-color: #ffffff;
+}
+.app-shell[data-theme="light-blue"] input[type="checkbox"],
+.app-shell[data-theme="light-blue"] input[type="radio"],
+.app-shell[data-theme="light-blue"] input[type="range"] {
+  accent-color: #356fa7;
+}
+
+/* Text selection deliberately uses the same saturated AZ blue as active controls. */
+.app-shell[data-theme="light-blue"] ::selection,
+.app-shell[data-theme="light-blue"] *::selection {
+  color: #ffffff;
+  background: #356fa7;
+}
+.live-workspace-popout-root[data-theme="light-blue"] ::selection,
+.live-workspace-popout-root[data-theme="light-blue"] *::selection {
+  color: #ffffff;
+  background: #356fa7;
+}
+
+/* The Audio Studio is part of the same workspace identity in Light Blue. */
+.app-shell[data-theme="light-blue"] .voice-page .voice-overview-mark,
+.app-shell[data-theme="light-blue"] .voice-page .voice-tool-icon {
+  color: #356fa7;
+  background: linear-gradient(145deg, #e6f0fa, #dce8f4);
+  border-color: #9ab4cc;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 6px rgba(39, 73, 108, .06);
+}
+.app-shell[data-theme="light-blue"] .voice-page .voice-section-label > span {
+  color: #315f8a;
+  background: #e8f0f8;
+  border-color: #a4b8cb;
+}
+.app-shell[data-theme="light-blue"] .voice-page .voice-tool-state,
+.app-shell[data-theme="light-blue"] .voice-page .voice-section-label small {
+  color: #536d86;
+}
+.app-shell[data-theme="light-blue"] .voice-page .voice-tool-copy strong,
+.app-shell[data-theme="light-blue"] .voice-page .voice-overview strong,
+.app-shell[data-theme="light-blue"] .voice-page .voice-section-label strong {
+  color: #263f58;
+}
+
+/* Generic live/online indicators use the AZ accent in this appearance. */
+.app-shell[data-theme="light-blue"] .status-indicator,
+.app-shell[data-theme="light-blue"] .status-light.online,
+.app-shell[data-theme="light-blue"] .live-indicator,
+.app-shell[data-theme="light-blue"] .live-dot {
+  background: #347db9;
+  box-shadow: 0 0 0 3px rgba(52, 125, 185, .13);
+}
+
+
+/* Build 115 R20 — complete Media Studio resource panel palette in Light Blue.
+   The panel's inner labels and recommendation row used to retain emerald-only
+   colors even though the outer surface had already switched to the light theme. */
+.app-shell[data-theme="light-blue"] .studio-resource-panel {
+  color: #304b64;
+  background: linear-gradient(145deg, #f8fbff 0%, #edf3f9 100%);
+  border: 1px solid #8da4bb;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 2px 7px rgba(37,68,101,.055);
+}
+.app-shell[data-theme="light-blue"] .studio-resource-heading strong {
+  color: #294762;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-heading small {
+  color: #526a80;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-heading .studio-resource-estimate {
+  color: #815c23;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-control > span {
+  color: #304b64;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-control > span b {
+  color: #203449;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-control input[type="range"] {
+  accent-color: #356fa7;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-control > small {
+  color: #526a80;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-control > input[type="number"] {
+  color: #203449;
+  background: #ffffff;
+  border: 1px solid #829ab2;
+  box-shadow: inset 0 1px 2px rgba(39,73,108,.055);
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation {
+  border-top-color: #a7b9cb;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation > div > span {
+  color: #2d5f8a;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation > div > span svg {
+  color: #356fa7;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation > div > span strong {
+  color: #294762;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation > div > small {
+  color: #526a80;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation .text-button {
+  color: #2d679c;
+  background: #e4eef8;
+  border: 1px solid #8da8c2;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation .text-button:hover {
+  color: #204f79;
+  background: #dceaf7;
+  border-color: #6f91b2;
+}
+.app-shell[data-theme="light-blue"] .studio-resource-note {
+  color: #526a80;
+}
+
+/* Build 115 R16 — native WebView2 controls, model-neutral Training UI and Chat finish. */
+html[data-theme="light-blue"],
+html[data-theme="light-blue"] body {
+  color-scheme: light !important;
+}
+html[data-theme="dark-emerald"],
+html[data-theme="dark-emerald"] body {
+  color-scheme: dark !important;
+}
+.app-shell[data-theme="light-blue"] select,
+.app-shell[data-theme="light-blue"] select option,
+.app-shell[data-theme="light-blue"] select optgroup,
+html[data-theme="light-blue"] select,
+html[data-theme="light-blue"] select option,
+html[data-theme="light-blue"] select optgroup {
+  color-scheme: light !important;
+  color: #233d56 !important;
+  background-color: #ffffff !important;
+}
+.app-shell[data-theme="light-blue"] select {
+  border: 1px solid #8da7c0;
+  background-color: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(37, 67, 97, .045);
+}
+.app-shell[data-theme="light-blue"] select:hover {
+  border-color: #527fa9;
+  background-color: #fbfdff;
+}
+.app-shell[data-theme="light-blue"] select:focus,
+.app-shell[data-theme="light-blue"] select:focus-visible {
+  border-color: #2f70aa;
+  box-shadow: 0 0 0 3px rgba(47, 112, 170, .16);
+  outline: 0;
+}
+.app-shell[data-theme="light-blue"] select option:checked {
+  color: #ffffff !important;
+  background: #326fa7 !important;
+}
+.app-shell[data-theme="light-blue"] .model-chip select {
+  color: #244660 !important;
+  background: transparent !important;
+  border-color: transparent;
+  box-shadow: none;
+}
+.app-shell[data-theme="light-blue"] .model-chip select option {
+  color: #233d56 !important;
+  background: #ffffff !important;
+}
+.app-shell[data-theme="light-blue"] .about-language-field select {
+  min-height: 42px;
+  border-color: #8da7c0;
+  background: #ffffff;
+}
+
+/* Reassert the documented provider-neutral training labels and output path UX. */
+.app-shell .training-page .method-card strong { line-height: 1.4; }
+.app-shell .training-page .method-card { min-height: 142px; }
+.app-shell[data-theme="light-blue"] .training-page .method-card {
+  color: #243d55;
+  background: #ffffff;
+  border-color: #a0b5c9;
+}
+.app-shell[data-theme="light-blue"] .training-page .method-card.selected {
+  color: #1d4f7b;
+  background: #e8f2fb;
+  border-color: #3979b3;
+  box-shadow: inset 0 0 0 1px rgba(57, 121, 179, .18);
+}
+.app-shell[data-theme="light-blue"] .training-page .method-card p,
+.app-shell[data-theme="light-blue"] .training-page .method-card small { color: #4e657d; }
+
+/* Light Blue Chat: branded AZ mark, restrained headings and visible composer tools. */
+.app-shell[data-theme="light-blue"] .brand-mark,
+.app-shell[data-theme="light-blue"] .welcome-mark,
+.app-shell[data-theme="light-blue"] .about-brand-mark {
+  color: #f7fbff;
+  border-color: #2b679b;
+  background: linear-gradient(145deg, #397fbb 0%, #285d91 100%);
+  box-shadow: 0 5px 16px rgba(37, 96, 151, .16);
+}
+.app-shell[data-theme="light-blue"] .brand-mark i {
+  background: #c9e6ff;
+  box-shadow: 0 0 0 2px rgba(201, 230, 255, .18);
+}
+.app-shell[data-theme="light-blue"] .avatar {
+  color: #205985;
+  background: #dceafa;
+  border: 1px solid #8eabc7;
+}
+.app-shell .chat-heading .eyebrow,
+.app-shell .welcome-panel > .eyebrow {
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .2px;
+  text-transform: none;
+}
+.app-shell[data-theme="light-blue"] .chat-heading .eyebrow,
+.app-shell[data-theme="light-blue"] .welcome-panel > .eyebrow {
+  color: #2d679b;
+}
+.app-shell[data-theme="light-blue"] .chat-heading h1,
+.app-shell[data-theme="light-blue"] .welcome-panel h2 {
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -.45px;
+}
+.app-shell[data-theme="light-blue"] .chat-random-topic {
+  color: #285f91;
+  border: 1px solid #a2b9cf;
+  background: #edf4fb;
+}
+.app-shell[data-theme="light-blue"] .chat-random-topic svg { color: #356fa7; }
+.app-shell[data-theme="light-blue"] .chat-random-topic:hover {
+  color: #194f7d;
+  border-color: #5783ad;
+  background: #e2eef9;
+}
+.app-shell[data-theme="light-blue"] .chat-tone-options {
+  background: #e9f1f8;
+  border-color: #92a9bf;
+}
+.app-shell[data-theme="light-blue"] .chat-tone-label { color: #4b647c; }
+.app-shell[data-theme="light-blue"] .chat-tone-option { color: #405c76; }
+.app-shell[data-theme="light-blue"] .chat-tone-option:hover {
+  color: #1f4f7a;
+  background: #dceafa;
+}
+.app-shell[data-theme="light-blue"] .chat-tone-option.selected {
+  color: #ffffff;
+  border-color: #2f70aa;
+  background: linear-gradient(135deg, #397fbb, #2c679d);
+}
+.app-shell[data-theme="light-blue"] .tone-selected-dot { background: #ffffff; box-shadow: none; }
+.app-shell[data-theme="light-blue"] .composer-wrap {
+  background: linear-gradient(180deg, rgba(237, 243, 250, 0), #edf3fa 22%);
+}
+.app-shell[data-theme="light-blue"] .composer-box {
+  color: #243d55;
+  background: #ffffff;
+  border: 1px solid #7f9db9;
+  box-shadow: 0 9px 22px rgba(35, 69, 104, .11), inset 0 1px 0 #ffffff;
+}
+.app-shell[data-theme="light-blue"] .composer-box:focus-within {
+  border-color: #356fa7;
+  box-shadow: 0 0 0 3px rgba(53, 111, 167, .14), 0 9px 22px rgba(35, 69, 104, .10);
+}
+.app-shell[data-theme="light-blue"] .composer-box textarea {
+  color: #223b54;
+  background: #ffffff;
+}
+.app-shell[data-theme="light-blue"] .composer-box textarea::placeholder { color: #71879c; }
+.app-shell[data-theme="light-blue"] .composer-toolbar {
+  border-top: 1px solid #d5e0eb;
+  padding-top: 9px;
+}
+.app-shell[data-theme="light-blue"] .composer-tools { gap: 7px; }
+.app-shell[data-theme="light-blue"] .tool-button {
+  color: #355b7e;
+  border: 1px solid #b0c2d3;
+  background: #f5f8fc;
+}
+.app-shell[data-theme="light-blue"] .tool-button svg { color: #326fa7; }
+.app-shell[data-theme="light-blue"] .tool-button:hover {
+  color: #1e527f;
+  border-color: #6991b5;
+  background: #e8f1fa;
+}
+.app-shell[data-theme="light-blue"] .deep-toggle { color: #405c76; }
+.app-shell[data-theme="light-blue"] .composer-submit > span { color: #526b83; }
+.app-shell[data-theme="light-blue"] .composer-disclaimer { color: #5d748b; }
+.app-shell[data-theme="light-blue"] .send-button {
+  color: #ffffff;
+  background: linear-gradient(135deg, #397fbb, #285f95);
+  border-color: #2b679f;
+}
+.app-shell[data-theme="light-blue"] .attachment-strip {
+  padding: 7px;
+  border: 1px solid #a7bbcf;
+  border-radius: 11px;
+  background: #f5f9fd;
+}
+.app-shell[data-theme="light-blue"] .attachment-chip {
+  color: #294d6c;
+  background: #e4eef8;
+  border-color: #9eb4ca;
+}
+
+
+/* Build 115 R18 — align page section labels with Chat typography and finish
+   the Light Blue hardware inventory palette. No green decorative labels. */
+.app-shell .page-heading > div > .eyebrow {
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .2px;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-summary-item small,
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-summary-item span {
+  color: #526a80;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-gpu-list > strong {
+  color: #2d5f8a;
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .15px;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-gpu-row {
+  background: #ffffff;
+  border-color: #9aafc4;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-gpu-row > svg {
+  color: #356fa7;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-gpu-row strong {
+  color: #20364d;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-gpu-row small {
+  color: #526a80;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-gpu-row .hardware-gpu-diagnostic {
+  color: #5b6f83;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-tools-row {
+  color: #405971;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-tools-row small {
+  color: #526a80;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-empty-state {
+  color: #526a80;
+  border-color: #9aafc4;
+  background: #f7faff;
+}
+.app-shell[data-theme="light-blue"] .monitor-page .hardware-empty-state > svg {
+  color: #356fa7;
+}
+
+/* Build 115 R21 — Light theme parity pass.
+   These tokens and component refinements are scoped to Light Blue only; the
+   existing Dark Emerald palette and intentional dark media/log canvases remain. */
+.app-shell[data-theme="light-blue"] {
+  --bg: #edf3f9;
+  --bg-soft: #f5f8fc;
+  --panel: #ffffff;
+  --panel-2: #f5f8fc;
+  --panel-3: #eaf1f8;
+  --line: rgba(48, 82, 117, .14);
+  --line-strong: rgba(48, 82, 117, .24);
+  --text: #263e56;
+  --muted: #60768d;
+  --muted-2: #778ba0;
+  --shadow: 0 12px 30px rgba(34, 65, 98, .075);
+  color: #263e56;
+  color-scheme: light;
+}
+.app-shell[data-theme="light-blue"] .main-area { background: #edf3f9; }
+.app-shell[data-theme="light-blue"] .topbar {
+  color: #294762;
+  background: rgba(248, 251, 255, .94);
+  border-bottom-color: #d7e2ed;
+}
+.app-shell[data-theme="light-blue"] .breadcrumb { color: #617991; }
+.app-shell[data-theme="light-blue"] .breadcrumb strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .breadcrumb b { color: #9aadc0; }
+.app-shell[data-theme="light-blue"] .statusbar {
+  color: #60768d;
+  background: #f7faff;
+  border-top-color: #d7e2ed;
+}
+.app-shell[data-theme="light-blue"] .statusbar strong { color: #315f89; }
+.app-shell[data-theme="light-blue"] .statusbar span { color: #7d91a5; }
+.app-shell[data-theme="light-blue"] .page-heading h1,
+.app-shell[data-theme="light-blue"] .chat-heading h1,
+.app-shell[data-theme="light-blue"] .about-page h1,
+.app-shell[data-theme="light-blue"] .studio-page h1,
+.app-shell[data-theme="light-blue"] .models-page h1,
+.app-shell[data-theme="light-blue"] .training-page h1,
+.app-shell[data-theme="light-blue"] .voice-page h1,
+.app-shell[data-theme="light-blue"] .journal-page h1 { color: #203b55; }
+.app-shell[data-theme="light-blue"] .page-heading p,
+.app-shell[data-theme="light-blue"] .chat-heading p { color: #60768d; }
+.app-shell[data-theme="light-blue"] .eyebrow { color: #326fa7; }
+.app-shell[data-theme="light-blue"] .panel,
+.app-shell[data-theme="light-blue"] .settings-panel,
+.app-shell[data-theme="light-blue"] .settings-info-panel,
+.app-shell[data-theme="light-blue"] .journal-table-panel,
+.app-shell[data-theme="light-blue"] .media-diagnostics-panel,
+.app-shell[data-theme="light-blue"] .model-catalog-panel,
+.app-shell[data-theme="light-blue"] .training-step-panel,
+.app-shell[data-theme="light-blue"] .training-compute-panel,
+.app-shell[data-theme="light-blue"] .training-validation-panel,
+.app-shell[data-theme="light-blue"] .training-consent-panel,
+.app-shell[data-theme="light-blue"] .training-data-collection-panel,
+.app-shell[data-theme="light-blue"] .voice-assistant-card,
+.app-shell[data-theme="light-blue"] .voice-tool-card,
+.app-shell[data-theme="light-blue"] .voice-tts-panel,
+.app-shell[data-theme="light-blue"] .storage-management-panel {
+  color: #29445f;
+  border-color: #d0dce8;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(36, 68, 101, .065);
+}
+.app-shell[data-theme="light-blue"] .panel-title strong,
+.app-shell[data-theme="light-blue"] .settings-panel > h2,
+.app-shell[data-theme="light-blue"] .settings-panel h3,
+.app-shell[data-theme="light-blue"] .panel h2,
+.app-shell[data-theme="light-blue"] .panel h3 { color: #294762; }
+.app-shell[data-theme="light-blue"] .panel-title small,
+.app-shell[data-theme="light-blue"] .helper-note,
+.app-shell[data-theme="light-blue"] .training-field-help,
+.app-shell[data-theme="light-blue"] .field-help,
+.app-shell[data-theme="light-blue"] .voice-tool-copy p,
+.app-shell[data-theme="light-blue"] .studio-stage-copy small { color: #647b92; }
+.app-shell[data-theme="light-blue"] .panel-title > svg { color: #3979b3; }
+.app-shell[data-theme="light-blue"] .field-label,
+.app-shell[data-theme="light-blue"] .field-block > span,
+.app-shell[data-theme="light-blue"] .field-block > label,
+.app-shell[data-theme="light-blue"] .path-field label,
+.app-shell[data-theme="light-blue"] .settings-grid label > span,
+.app-shell[data-theme="light-blue"] .form-two-col label > span,
+.app-shell[data-theme="light-blue"] .custom-size-grid label,
+.app-shell[data-theme="light-blue"] .toggle-row > span,
+.app-shell[data-theme="light-blue"] .studio-resource-control > span,
+.app-shell[data-theme="light-blue"] .training-source-field > span { color: #405d79; }
+.app-shell[data-theme="light-blue"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.app-shell[data-theme="light-blue"] textarea,
+.app-shell[data-theme="light-blue"] select,
+.app-shell[data-theme="light-blue"] .select-control {
+  color: #263e56;
+  border-color: #bdccda;
+  background-color: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(36, 68, 101, .035);
+  color-scheme: light;
+}
+.app-shell[data-theme="light-blue"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover,
+.app-shell[data-theme="light-blue"] textarea:hover,
+.app-shell[data-theme="light-blue"] select:hover { border-color: #8fa9c1; }
+.app-shell[data-theme="light-blue"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+.app-shell[data-theme="light-blue"] textarea:focus,
+.app-shell[data-theme="light-blue"] select:focus,
+.app-shell[data-theme="light-blue"] .select-control:focus {
+  border-color: #3979b3;
+  box-shadow: 0 0 0 3px rgba(57, 121, 179, .14);
+  outline: 0;
+}
+.app-shell[data-theme="light-blue"] input::placeholder,
+.app-shell[data-theme="light-blue"] textarea::placeholder { color: #8498ac; opacity: 1; }
+.app-shell[data-theme="light-blue"] select option { color: #263e56; background: #ffffff; }
+.app-shell[data-theme="light-blue"] input[type="checkbox"],
+.app-shell[data-theme="light-blue"] input[type="radio"],
+.app-shell[data-theme="light-blue"] input[type="range"] { accent-color: #326fa7; }
+.app-shell[data-theme="light-blue"] input[type="range"] { cursor: pointer; }
+.app-shell[data-theme="light-blue"] .primary-button,
+.app-shell[data-theme="light-blue"] .send-button,
+.app-shell[data-theme="light-blue"] .voice-processing-button {
+  color: #ffffff;
+  border-color: #2e6fa8;
+  background: linear-gradient(135deg, #397fbb, #28669f);
+  box-shadow: 0 5px 14px rgba(38, 101, 157, .14);
+}
+.app-shell[data-theme="light-blue"] .primary-button:hover:not(:disabled),
+.app-shell[data-theme="light-blue"] .send-button:hover:not(:disabled),
+.app-shell[data-theme="light-blue"] .voice-processing-button:hover:not(:disabled) {
+  color: #ffffff;
+  background: linear-gradient(135deg, #2f75b2, #205b91);
+}
+.app-shell[data-theme="light-blue"] .secondary-button,
+.app-shell[data-theme="light-blue"] .icon-button,
+.app-shell[data-theme="light-blue"] .topbar-icon,
+.app-shell[data-theme="light-blue"] .tool-button,
+.app-shell[data-theme="light-blue"] .media-bulk-actions button,
+.app-shell[data-theme="light-blue"] .journal-actions-v2 button {
+  color: #365976;
+  border-color: #c4d2df;
+  background: #f5f8fc;
+}
+.app-shell[data-theme="light-blue"] .secondary-button:hover:not(:disabled),
+.app-shell[data-theme="light-blue"] .icon-button:hover:not(:disabled),
+.app-shell[data-theme="light-blue"] .topbar-icon:hover:not(:disabled),
+.app-shell[data-theme="light-blue"] .tool-button:hover:not(:disabled) {
+  color: #214f79;
+  border-color: #8eabc5;
+  background: #eaf2fa;
+}
+.app-shell[data-theme="light-blue"] .text-button { color: #2f6fa8; }
+.app-shell[data-theme="light-blue"] .text-button:hover { color: #1d527f; }
+.app-shell[data-theme="light-blue"] .status-badge,
+.app-shell[data-theme="light-blue"] .engine-pill,
+.app-shell[data-theme="light-blue"] .saved-indicator {
+  color: #315f88;
+  border-color: #c5d5e4;
+  background: #edf4fb;
+}
+.app-shell[data-theme="light-blue"] .info-row,
+.app-shell[data-theme="light-blue"] .warning-panel,
+.app-shell[data-theme="light-blue"] .hardware-inventory-warning,
+.app-shell[data-theme="light-blue"] .workflow-guidance,
+.app-shell[data-theme="light-blue"] .voice-discovery-note,
+.app-shell[data-theme="light-blue"] .studio-video-resource-note {
+  color: #4b637b;
+  border-color: #cbd9e6;
+  background: #f2f7fc;
+}
+.app-shell[data-theme="light-blue"] .info-row > svg { color: #3979b3; }
+.app-shell[data-theme="light-blue"] .empty-results,
+.app-shell[data-theme="light-blue"] .empty-table,
+.app-shell[data-theme="light-blue"] .hardware-empty-state {
+  color: #627a91;
+  border-color: #cfdae6;
+  background: #f7faff;
+}
+.app-shell[data-theme="light-blue"] .empty-results svg,
+.app-shell[data-theme="light-blue"] .empty-table svg { color: #5b86ae; }
+.app-shell[data-theme="light-blue"] .studio-controls,
+.app-shell[data-theme="light-blue"] .studio-results,
+.app-shell[data-theme="light-blue"] .studio-image-advanced,
+.app-shell[data-theme="light-blue"] .studio-video-advanced,
+.app-shell[data-theme="light-blue"] .studio-engine-settings,
+.app-shell[data-theme="light-blue"] .studio-engine-settings-body,
+.app-shell[data-theme="light-blue"] .studio-extra-components,
+.app-shell[data-theme="light-blue"] .studio-output-path,
+.app-shell[data-theme="light-blue"] .studio-video-endpoint,
+.app-shell[data-theme="light-blue"] .studio-video-output,
+.app-shell[data-theme="light-blue"] .voice-overview,
+.app-shell[data-theme="light-blue"] .voice-tts-settings,
+.app-shell[data-theme="light-blue"] .voice-engine-settings-panel,
+.app-shell[data-theme="light-blue"] .training-state-header,
+.app-shell[data-theme="light-blue"] .training-state-copy,
+.app-shell[data-theme="light-blue"] .training-validation-status,
+.app-shell[data-theme="light-blue"] .training-data-category,
+.app-shell[data-theme="light-blue"] .training-discovery-item,
+.app-shell[data-theme="light-blue"] .model-catalog-item,
+.app-shell[data-theme="light-blue"] .model-card,
+.app-shell[data-theme="light-blue"] .model-intelligence-details,
+.app-shell[data-theme="light-blue"] .storage-location-row,
+.app-shell[data-theme="light-blue"] .storage-root-row,
+.app-shell[data-theme="light-blue"] .storage-refresh-meta,
+.app-shell[data-theme="light-blue"] .qa-event-row {
+  color: #294762;
+  border-color: #d3dee9;
+  background-color: #f7faff;
+}
+.app-shell[data-theme="light-blue"] .studio-controls h2,
+.app-shell[data-theme="light-blue"] .studio-controls h3,
+.app-shell[data-theme="light-blue"] .studio-results h2,
+.app-shell[data-theme="light-blue"] .studio-results h3,
+.app-shell[data-theme="light-blue"] .studio-engine-settings-summary,
+.app-shell[data-theme="light-blue"] .studio-engine-settings-copy strong,
+.app-shell[data-theme="light-blue"] .studio-resource-heading strong,
+.app-shell[data-theme="light-blue"] .studio-resource-recommendation strong,
+.app-shell[data-theme="light-blue"] .training-state-title,
+.app-shell[data-theme="light-blue"] .training-data-title-line,
+.app-shell[data-theme="light-blue"] .voice-tool-copy strong,
+.app-shell[data-theme="light-blue"] .model-catalog-item strong,
+.app-shell[data-theme="light-blue"] .storage-location-row strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .studio-controls p,
+.app-shell[data-theme="light-blue"] .studio-results p,
+.app-shell[data-theme="light-blue"] .studio-resource-heading small,
+.app-shell[data-theme="light-blue"] .studio-resource-control > small,
+.app-shell[data-theme="light-blue"] .studio-resource-note,
+.app-shell[data-theme="light-blue"] .studio-engine-settings-copy small,
+.app-shell[data-theme="light-blue"] .training-state-help,
+.app-shell[data-theme="light-blue"] .training-data-footnote,
+.app-shell[data-theme="light-blue"] .voice-tool-copy small,
+.app-shell[data-theme="light-blue"] .model-catalog-meta,
+.app-shell[data-theme="light-blue"] .storage-location-row small,
+.app-shell[data-theme="light-blue"] .storage-refresh-meta { color: #5d748b; }
+.app-shell[data-theme="light-blue"] .studio-mode-tabs,
+.app-shell[data-theme="light-blue"] .journal-filter-list,
+.app-shell[data-theme="light-blue"] .theme-choice-grid {
+  border-color: #d0dce8;
+  background: #f1f6fb;
+}
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button,
+.app-shell[data-theme="light-blue"] .journal-filter-list button { color: #526d86; }
+.app-shell[data-theme="light-blue"] .studio-mode-tabs button.active,
+.app-shell[data-theme="light-blue"] .journal-filter-list button.active {
+  color: #205985;
+  border-color: #a9c2d9;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(35, 72, 108, .08);
+}
+.app-shell[data-theme="light-blue"] .journal-table,
+.app-shell[data-theme="light-blue"] .journal-table table,
+.app-shell[data-theme="light-blue"] .journal-table th,
+.app-shell[data-theme="light-blue"] .journal-table td { border-color: #d6e0ea; }
+.app-shell[data-theme="light-blue"] .journal-table th {
+  color: #4c6782;
+  background: #edf3f9;
+}
+.app-shell[data-theme="light-blue"] .journal-table td,
+.app-shell[data-theme="light-blue"] .journal-message,
+.app-shell[data-theme="light-blue"] .journal-message-text { color: #405b76; }
+.app-shell[data-theme="light-blue"] .journal-table tr:hover td { background: #f4f8fc; }
+.app-shell[data-theme="light-blue"] .task-progress-card,
+.app-shell[data-theme="light-blue"] .media-diagnostics-panel .panel-title { color: #294762; }
+.app-shell[data-theme="light-blue"] .media-diagnostics-log,
+.app-shell[data-theme="light-blue"] .training-log,
+.app-shell[data-theme="light-blue"] pre,
+.app-shell[data-theme="light-blue"] .media-diagnostics-log,
+.app-shell[data-theme="light-blue"] .training-log {
+  color: #d8e6f4;
+  border-color: #273f54;
+  background: #152534;
+}
+.app-shell[data-theme="light-blue"] .model-card-top,
+.app-shell[data-theme="light-blue"] .model-card-footer,
+.app-shell[data-theme="light-blue"] .model-catalog-item-head { color: #405c77; }
+.app-shell[data-theme="light-blue"] .model-intelligence-summary { color: #315f88; }
+.app-shell[data-theme="light-blue"] .model-intelligence-state { color: #617991; }
+.app-shell[data-theme="light-blue"] .theme-choice { color: #405c76; }
+.app-shell[data-theme="light-blue"] .theme-choice.selected {
+  color: #204f79;
+  border-color: #8daecc;
+  background: #e9f2fb;
+  box-shadow: inset 0 0 0 1px rgba(54, 113, 166, .10);
+}
+.app-shell[data-theme="light-blue"] .theme-choice-copy strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .theme-choice-copy small { color: #647b91; }
+.app-shell[data-theme="light-blue"] .theme-choice-check { color: #ffffff; background: #326fa7; }
+.app-shell[data-theme="light-blue"] .page-section details,
+.app-shell[data-theme="light-blue"] .faq-item {
+  color: #3d5974;
+  border-color: #d3dee9;
+  background: #ffffff;
+}
+.app-shell[data-theme="light-blue"] .page-section details > summary,
+.app-shell[data-theme="light-blue"] .faq-item > summary { color: #294762; }
+.app-shell[data-theme="light-blue"] .page-section details p,
+.app-shell[data-theme="light-blue"] .faq-item p { color: #60778e; }
+.app-shell[data-theme="light-blue"] :focus-visible {
+  outline: 2px solid #3979b3;
+  outline-offset: 2px;
+}
+
+
+/* Build 115 R23 — final Light Blue component consistency pass.
+   These overrides cover secondary surfaces that were still inheriting the
+   dark palette. Dark Emerald and the deliberately cinematic media viewer are
+   intentionally untouched. */
+.app-shell[data-theme="light-blue"] .welcome-panel {
+  color: #2b465f;
+  background: radial-gradient(ellipse at 50% 20%, rgba(84, 146, 198, .10), transparent 58%);
+}
+.app-shell[data-theme="light-blue"] .welcome-glow {
+  background: rgba(67, 133, 190, .12);
+}
+.app-shell[data-theme="light-blue"] .welcome-mark {
+  color: #f7fbff;
+  border-color: rgba(48, 113, 170, .32);
+  background: linear-gradient(145deg, #4c91c8, #2d679c);
+  box-shadow: 0 8px 26px rgba(39, 101, 157, .16);
+}
+.app-shell[data-theme="light-blue"] .welcome-panel h2 { color: #233f59; }
+.app-shell[data-theme="light-blue"] .welcome-panel p { color: #5b748d; }
+.app-shell[data-theme="light-blue"] .suggestion-card {
+  color: #304e69;
+  background: rgba(255,255,255,.92);
+  border-color: #d1deea;
+  box-shadow: 0 4px 12px rgba(37, 73, 108, .045);
+}
+.app-shell[data-theme="light-blue"] .suggestion-card:hover {
+  color: #244e73;
+  background: #f1f7fd;
+  border-color: #9ebbd5;
+}
+.app-shell[data-theme="light-blue"] .suggestion-card svg,
+.app-shell[data-theme="light-blue"] .chat-generation-live { color: #2f78b5; }
+.app-shell[data-theme="light-blue"] .suggestion-card span,
+.app-shell[data-theme="light-blue"] .chat-generation-result { color: #607991; }
+.app-shell[data-theme="light-blue"] .message-avatar {
+  color: #ffffff;
+  background: linear-gradient(145deg, #4a87b9, #315f8a);
+}
+.app-shell[data-theme="light-blue"] .message-avatar.user { color: #315574; background: #e4edf6; }
+.app-shell[data-theme="light-blue"] .typing-indicator i { background: #4386bd; }
+.app-shell[data-theme="light-blue"] .remote-data-notice {
+  color: #765a26;
+  background: #fff8e9;
+  border-color: #ead9b5;
+}
+.app-shell[data-theme="light-blue"] .remote-data-notice svg { color: #a67c32; }
+.app-shell[data-theme="light-blue"] .guidance-slider,
+.app-shell[data-theme="light-blue"] .optimizer-settings-row,
+.app-shell[data-theme="light-blue"] .engine-config-mini,
+.app-shell[data-theme="light-blue"] .llama-server-control,
+.app-shell[data-theme="light-blue"] .model-advanced-details,
+.app-shell[data-theme="light-blue"] .runtime-assessment-result {
+  color: #304b65;
+  background: #f5f9fd;
+  border-color: #d0dce8;
+}
+.app-shell[data-theme="light-blue"] .guidance-slider > span,
+.app-shell[data-theme="light-blue"] .model-advanced-details > summary,
+.app-shell[data-theme="light-blue"] .runtime-assessment-heading strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .guidance-slider > span > b,
+.app-shell[data-theme="light-blue"] .model-advanced-details > summary::after { color: #2f78b5; }
+.app-shell[data-theme="light-blue"] .guidance-slider > small,
+.app-shell[data-theme="light-blue"] .runtime-assessment-heading > span,
+.app-shell[data-theme="light-blue"] .runtime-assessment-result > p,
+.app-shell[data-theme="light-blue"] .runtime-assessment-grid > span { color: #607991; }
+.app-shell[data-theme="light-blue"] .runtime-assessment-grid > span { border-color: #d8e2ec; background: #ffffff; }
+.app-shell[data-theme="light-blue"] .runtime-assessment-grid b { color: #294762; }
+.app-shell[data-theme="light-blue"] .runtime-warning { color: #856128; }
+.app-shell[data-theme="light-blue"] .runtime-assessment-result.acceptable { border-color: #b6d8ca; background: #f1faf6; }
+.app-shell[data-theme="light-blue"] .runtime-assessment-result.slow { border-color: #e6d5b3; background: #fffaf0; }
+.app-shell[data-theme="light-blue"] .runtime-assessment-result.not_fit { border-color: #e4c2c6; background: #fff5f5; }
+.app-shell[data-theme="light-blue"] .llama-server-state { color: #607991; }
+.app-shell[data-theme="light-blue"] .llama-server-state.running { color: #217653; }
+.app-shell[data-theme="light-blue"] .llama-server-state.external { color: #856128; }
+.app-shell[data-theme="light-blue"] .llama-server-control .secondary-button.danger-text { color: #a6414c; border-color: #e4c2c6; }
+.app-shell[data-theme="light-blue"] .video-source-grid .source-image-box {
+  color: #314e69;
+  background: #f7faff;
+  border-color: #d0dce8;
+}
+.app-shell[data-theme="light-blue"] .video-source-grid .source-head strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .video-source-grid .source-head small { color: #607991; }
+.app-shell[data-theme="light-blue"] .video-source-grid .drop-source {
+  color: #315f88;
+  background: #edf5fc;
+  border-color: #b7cde0;
+}
+.app-shell[data-theme="light-blue"] .video-source-grid .drop-source:hover { color: #244f78; background: #e4f0fa; border-color: #83a9ca; }
+.app-shell[data-theme="light-blue"] .video-server-check-row { color: #405d78; }
+.app-shell[data-theme="light-blue"] .connection-badge.neutral { color: #5d748b; }
+.app-shell[data-theme="light-blue"] .generated-audio-item {
+  color: #304b65;
+  background: #f8fbff;
+  border-color: #d0dce8;
+}
+.app-shell[data-theme="light-blue"] .generated-audio-item audio,
+.app-shell[data-theme="light-blue"] .tts-audio-player { color-scheme: light; }
+.app-shell[data-theme="light-blue"] .music-generator-panel .inline-note,
+.app-shell[data-theme="light-blue"] .voice-models-note { color: #526d86; }
+.app-shell[data-theme="light-blue"] .toast-message {
+  color: #2d465e;
+  background: rgba(255,255,255,.98);
+  border-color: #c7d7e5;
+  box-shadow: 0 12px 32px rgba(30, 62, 94, .18);
+}
+.app-shell[data-theme="light-blue"] .toast-message svg { color: #397bb3; }
+.app-shell[data-theme="light-blue"] .toast-message.info { color: #315b7d; background: #f0f7fd; border-color: #c6d9e8; }
+.app-shell[data-theme="light-blue"] .toast-message.info svg { color: #397bb3; }
+.app-shell[data-theme="light-blue"] .toast-message.success { color: #246548; background: #f0faf4; border-color: #bdddc9; }
+.app-shell[data-theme="light-blue"] .toast-message.success svg { color: #27815a; }
+.app-shell[data-theme="light-blue"] .toast-message.error { color: #8e3540; background: #fff4f4; border-color: #e7c4c8; }
+.app-shell[data-theme="light-blue"] .toast-message.error svg { color: #b84754; }
+.app-shell[data-theme="light-blue"] .live-workspace-trigger.active,
+.app-shell[data-theme="light-blue"] .live-workspace-mode-button.selected {
+  color: #245f93;
+  background: #e6f1fb;
+  border-color: #b4cde1;
+}
+.app-shell[data-theme="light-blue"] .live-workspace-trigger-dot { background: #397fbb; box-shadow: 0 0 7px rgba(57,127,187,.45); }
+.app-shell[data-theme="light-blue"] .live-workspace-dock {
+  color: #304b65;
+  background: rgba(248,251,255,.985);
+  border-color: #b9cddd;
+  box-shadow: 0 22px 58px rgba(34, 65, 98, .22), 0 0 0 1px rgba(76,132,180,.06);
+}
+.app-shell[data-theme="light-blue"] .live-workspace-dock-header strong,
+.app-shell[data-theme="light-blue"] .live-workspace-section-heading > strong,
+.app-shell[data-theme="light-blue"] .live-workspace-section-heading > div > strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .live-workspace-dock-header small,
+.app-shell[data-theme="light-blue"] .live-workspace-dock-heading > span,
+.app-shell[data-theme="light-blue"] .live-workspace-section-heading small { color: #647d94; }
+.app-shell[data-theme="light-blue"] .live-workspace-metric {
+  color: #397fbb;
+  background: #ffffff;
+  border-color: #d5e0ea;
+}
+.app-shell[data-theme="light-blue"] .live-workspace-metric > div > span,
+.app-shell[data-theme="light-blue"] .live-workspace-metric > small { color: #647d94; }
+.app-shell[data-theme="light-blue"] .live-workspace-metric > div > strong { color: #294762; }
+/* Keep diagnostic log surfaces dark for legibility and code-color consistency. */
+.app-shell[data-theme="light-blue"] .live-workspace-log {
+  color: #d8e6f4;
+  background: #152534;
+  border-color: #273f54;
+}
+.app-shell[data-theme="light-blue"] .live-workspace-log > div > span { color: #75b8e3; }
+.app-shell[data-theme="light-blue"] .about-meta-row,
+.app-shell[data-theme="light-blue"] .about-caption { color: #5e758c; }
+.app-shell[data-theme="light-blue"] .about-meta-row strong { color: #294762; }
+.app-shell[data-theme="light-blue"] .profile-probe-detail,
+.app-shell[data-theme="light-blue"] .catalog-guidance,
+.app-shell[data-theme="light-blue"] .discovery-warning,
+.app-shell[data-theme="light-blue"] .add-profile-note { color: #607991; }
+.app-shell[data-theme="light-blue"] .sidebar-backdrop { background: rgba(35, 57, 79, .30); }
+.app-shell[data-theme="light-blue"] :disabled { cursor: not-allowed; }
+
+
+/* Build 115 R25 — Light Blue control clarity and Audio Studio layout. */
+.app-shell[data-theme="light-blue"] input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  flex: 0 0 16px;
+  display: inline-block;
+  margin: 0 8px 0 0;
+  padding: 0;
+  border: 1.5px solid #829bb4;
+  border-radius: 4px;
+  background: #ffffff;
+  accent-color: #2f70aa;
+  box-shadow: inset 0 1px 2px rgba(37, 67, 96, .08);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.app-shell[data-theme="light-blue"] input[type="checkbox"]:checked {
+  border-color: #2f70aa;
+  background-color: #2f70aa;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.2 3L11 1' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10px 9px;
+  box-shadow: 0 1px 3px rgba(36, 91, 143, .18);
+}
+.app-shell[data-theme="light-blue"] input[type="checkbox"]:focus-visible {
+  outline: 3px solid rgba(47, 118, 182, .20);
+  outline-offset: 2px;
+}
+.app-shell[data-theme="light-blue"] input[type="checkbox"]:disabled {
+  background-color: #edf2f7;
+  border-color: #c5d0dc;
+  opacity: .7;
+  cursor: not-allowed;
+}
+.app-shell[data-theme="light-blue"] .help-dot {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  flex: 0 0 16px;
+  border: 1px solid #7996b2;
+  border-radius: 50%;
+  color: #315f89;
+  background: #f7fbff;
+  box-shadow: 0 0 0 1px rgba(67, 108, 148, .08);
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 750;
+}
+.app-shell[data-theme="light-blue"] .help-dot:hover,
+.app-shell[data-theme="light-blue"] .help-dot:focus-visible {
+  color: #214f79;
+  background: #eaf3fb;
+  border-color: #356fa7;
+  box-shadow: 0 0 0 3px rgba(47, 118, 182, .14);
+}
+.app-shell[data-theme="light-blue"] :is(
+  .panel, .model-card, .info-card, .discovery-asset-card, .model-catalog-item,
+  .settings-card, .runtime-card, .media-card, .training-card, .modal-panel,
+  .dialog-panel, .popover-panel, .dropdown-menu, .voice-overview,
+  .voice-tool-card, .music-generator-panel, .training-step-panel,
+  .resource-policy-panel, .context-settings-panel, .method-card,
+  .generated-item, .source-image-box, .drop-source, .storage-refresh-meta
+) {
+  border: 1px solid #b7c8d8;
+  box-shadow: 0 2px 8px rgba(42, 72, 103, .055);
+}
+.app-shell[data-theme="light-blue"] .panel-title,
+.app-shell[data-theme="light-blue"] .source-head {
+  border-color: #c5d2df;
+}
+.app-shell[data-theme="light-blue"] .method-check {
+  border: 1px solid #91aac1;
+  background: #f8fbff;
+  color: #2f70aa;
+}
+.app-shell[data-theme="light-blue"] .method-card.selected .method-check {
+  border-color: #2f70aa;
+  background: #2f70aa;
+  color: #fff;
+}
+.app-shell[data-theme="light-blue"] .audio-generation-panel .inline-note {
+  border: 1px solid #c0d0df;
+  background: #f7faff;
+  border-radius: 9px;
+}
+.app-shell[data-theme="light-blue"] .audio-generation-panel .path-field,
+.app-shell[data-theme="light-blue"] .audio-generation-panel .settings-grid {
+  min-width: 0;
+}
+.app-shell[data-theme="light-blue"] .audio-generation-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.app-shell[data-theme="light-blue"] :is(
+  .status-badge, .engine-pill, .connection-badge, .compatibility-pill,
+  .planned-badge, .count-pill, .training-state-pill, .type-pill,
+  .attachment-chip, .mode-option, .saved-indicator
+) {
+  border-color: #b6c8d9;
+}
+.app-shell[data-theme="light-blue"] .connection-badge {
+  display: inline-flex;
+  padding: 5px 8px;
+  border: 1px solid #c1d0de;
+  border-radius: 999px;
+  background: #f3f7fc;
+  color: #4a6783;
+}
+.app-shell[data-theme="light-blue"] .connection-badge.online {
+  color: #216b4b;
+  border-color: #b5d8c3;
+  background: #eff8f2;
+}
+.app-shell[data-theme="light-blue"] .connection-badge.offline {
+  color: #91424c;
+  border-color: #e3c2c7;
+  background: #fff4f4;
+}
+.app-shell[data-theme="light-blue"] .compatibility-pill.good {
+  color: #216b4b;
+  border-color: #afd3be;
+  background: #eff8f2;
+}
+.app-shell[data-theme="light-blue"] .compatibility-pill.normal {
+  color: #536b82;
+  border-color: #c7d4e0;
+  background: #f3f7fb;
+}
+.app-shell[data-theme="light-blue"] .compatibility-pill.poor {
+  color: #91424c;
+  border-color: #e2bdc3;
+  background: #fff3f4;
+}
+.app-shell[data-theme="light-blue"] .planned-badge {
+  border-color: #ddc99e;
+  background: #fff7e8;
+}
+.app-shell[data-theme="light-blue"] .count-pill,
+.app-shell[data-theme="light-blue"] .type-pill {
+  border: 1px solid #c1d0de;
+  background: #edf4fa;
+  color: #405f7d;
+}
+.app-shell[data-theme="light-blue"] .training-state-pill {
+  color: #526b83;
+  background: #f2f7fb;
+  border-color: #c2d1df;
+}
+.app-shell[data-theme="light-blue"] .training-state-pill.running {
+  color: #216b4b;
+  background: #eff8f2;
+  border-color: #afd3be;
+}
+.app-shell[data-theme="light-blue"] .training-state-pill.failed {
+  color: #91424c;
+  background: #fff3f4;
+  border-color: #e2bdc3;
+}
+
+/* Build 115 R27 — stronger Light Blue contrast and single selected-theme indicator. */
+.app-shell[data-theme="light-blue"] {
+  --app-bg: #e8eef5;
+  --surface-base: #f0f4f9;
+  --surface-panel: #ffffff;
+  --surface-raised: #f7f9fc;
+  --surface-control: #ffffff;
+  --surface-muted: #e4ecf4;
+  --surface-2: #eef3f8;
+  --surface-3: #e5edf5;
+  --line: rgba(37, 65, 94, .34);
+  --line-strong: rgba(37, 65, 94, .50);
+  --border: rgba(37, 65, 94, .44);
+  --border-subtle: rgba(37, 65, 94, .27);
+  --text: #1b3148;
+  --text-primary: #1b3148;
+  --text-secondary: #3d566f;
+  --text-tertiary: #49627a;
+  --text-muted: #405972;
+  --muted: #405972;
+  --muted-2: #4a637b;
+  --accent: #286da9;
+  --focus-ring: rgba(40, 109, 169, .30);
+  background: linear-gradient(135deg, #f3f6fa 0%, #e8eef5 58%, #e3ebf4 100%);
+}
+
+/* Card edges and controls must remain clearly distinguishable from their surfaces. */
+.app-shell[data-theme="light-blue"] :is(
+  .panel, .model-card, .info-card, .discovery-asset-card, .model-catalog-item,
+  .settings-card, .runtime-card, .media-card, .training-card, .modal-panel,
+  .dialog-panel, .popover-panel, .dropdown-menu, .training-step-panel,
+  .progress-panel, .log-panel, .training-compute-panel, .training-validation-panel,
+  .training-data-collection-panel, .lora-tools-panel, .settings-panel,
+  .settings-info-panel, .studio-controls, .studio-results, .method-card,
+  .training-data-category, .training-data-folder, .hardware-summary-item,
+  .hardware-gpu-row, .monitor-metric-card, .monitor-process-panel,
+  .monitor-secondary-panel, .voice-tool-card, .voice-tts-panel, .generated-item,
+  .local-model-inventory-item, .mode-option, .faq-item, .source-image-box,
+  .drop-source, .storage-refresh-meta
+) {
+  border-color: #91a7bc;
+}
+.app-shell[data-theme="light-blue"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-color: #8199b0;
+  color: #20384f;
+}
+.app-shell[data-theme="light-blue"] .about-page .about-panel,
+.app-shell[data-theme="light-blue"] .settings-page .settings-panel,
+.app-shell[data-theme="light-blue"] .settings-page .settings-info-panel {
+  border-color: #8198ae;
+}
+.app-shell[data-theme="light-blue"] .about-theme-field .theme-choice {
+  border-color: #829ab1;
+  background: #edf3f9;
+}
+.app-shell[data-theme="light-blue"] .about-theme-field .theme-choice.selected {
+  border-color: #286da9;
+  background: #e6f0fa;
+  box-shadow: inset 0 0 0 1px rgba(40, 109, 169, .24), 0 0 0 2px rgba(40, 109, 169, .12);
+}
+.app-shell[data-theme="light-blue"] .theme-choice:not(.selected) .theme-choice-check {
+  color: transparent;
+  border-color: #8199b0;
+  background: transparent;
+}
+.app-shell[data-theme="light-blue"] .theme-choice.selected .theme-choice-check {
+  color: #ffffff;
+  border-color: #245f96;
+  background: #286da9;
+}
+.app-shell[data-theme="light-blue"] .theme-choice-copy strong { color: #1d354c; }
+.app-shell[data-theme="light-blue"] .theme-choice-copy small { color: #435c74; }
+.app-shell[data-theme="light-blue"] .theme-picker-current {
+  color: #294762;
+  border-color: #829ab1;
+  background: #e7eff7;
+}
+
+/* The previous global details rule softened the FAQ border back to near-white. */
+.app-shell[data-theme="light-blue"] .faq-grid .faq-item,
+.app-shell[data-theme="light-blue"] .page-section details {
+  border: 1px solid #7f96ad;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(35, 67, 100, .07);
+}
+.app-shell[data-theme="light-blue"] .faq-grid .faq-item[open],
+.app-shell[data-theme="light-blue"] .page-section details[open] {
+  border-color: #547b9f;
+  background: #f2f6fb;
+}
+.app-shell[data-theme="light-blue"] .faq-grid .faq-item > summary,
+.app-shell[data-theme="light-blue"] .page-section details > summary {
+  color: #1e3851;
+}
+.app-shell[data-theme="light-blue"] .faq-grid .faq-item > p,
+.app-shell[data-theme="light-blue"] .page-section details p {
+  color: #3e566f;
+  border-top-color: #a7b9ca;
+}
+
+/* Bring secondary labels up from pale blue-gray while keeping a calm light palette. */
+.app-shell[data-theme="light-blue"] :is(
+  .page-heading p, .chat-heading p, .panel-title small, .field-hint,
+  .field-description, .about-meta-row, .about-caption, .theme-picker-heading small,
+  .theme-choice-copy small, .faq-item > p, .faq-item p, .info-row,
+  .settings-description, .section-description, .empty-state p
+) {
+  color: #435c74;
+}
+.app-shell[data-theme="light-blue"] .about-page .about-meta-row,
+.app-shell[data-theme="light-blue"] .about-page .about-caption {
+  border-color: #9aafc2;
+}
+.app-shell[data-theme="light-blue"] .info-row,
+.app-shell[data-theme="light-blue"] .remote-data-notice {
+  border-color: #8da5bb;
+  background: #f3f7fb;
+  color: #344f68;
+}

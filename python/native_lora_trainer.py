@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""ASKOZERO Native Trainer v1: local Hugging Face causal-LM LoRA training.
+"""ASKOZERO built-in text-model trainer with an adapter-based update method.
 
 This module is launched by the Training Manager with the user's selected ML
 interpreter. It intentionally keeps ML dependencies out of the desktop worker.
@@ -135,7 +135,7 @@ def collate_batch(items: list[dict[str, list[int]]], pad_token_id: int, torch: A
 
 def safe_name(value: str) -> str:
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip()).strip("._-")
-    return (name or "qwen_lora")[:64]
+    return (name or "trained_adapter")[:64]
 
 
 def resolve_training_device(
@@ -143,11 +143,18 @@ def resolve_training_device(
     torch_backend: str = "cuda",
 ) -> str:
     """Compatibility wrapper around the vendor-neutral PyTorch device resolver."""
+    device_api = "xpu" if torch_backend == "xpu" else "cuda"
+    accelerator_devices = [
+        {"index": index, "backendId": torch_backend, "deviceApi": device_api}
+        for index in range(max(0, cuda_device_count))
+    ]
     report = {
         "torchBackend": torch_backend,
         "acceleratorAvailable": bool(cuda_available and cuda_device_count > 0),
-        "cuda": bool(cuda_available),
-        "cudaDevices": [{"index": index} for index in range(max(0, cuda_device_count))],
+        "cuda": bool(cuda_available and device_api == "cuda"),
+        "cudaDevices": accelerator_devices if device_api == "cuda" else [],
+        "acceleratorDevices": accelerator_devices,
+        "defaultDevice": f"{device_api}:0" if accelerator_devices else "cpu",
     }
     torch_device, _backend_id = resolve_torch_training_device(requested_device, force_cpu, report)
     return torch_device
@@ -163,7 +170,7 @@ def run(args: argparse.Namespace) -> int:
         from transformers import AutoModelForCausalLM, AutoTokenizer
         from peft import LoraConfig, PeftModel, TaskType, get_peft_model
     except Exception as exc:
-        raise RuntimeError(f"Native LoRA dependencies are incomplete in the selected Python environment: {exc}") from exc
+        raise RuntimeError(f"Built-in training dependencies are incomplete in the selected Python environment: {exc}") from exc
 
     if not 1 <= args.epochs <= 50:
         raise ValueError("Epochs must be between 1 and 50.")
@@ -181,11 +188,11 @@ def run(args: argparse.Namespace) -> int:
     resolved_device, resolved_backend_id = resolve_torch_training_device(args.device, args.cpu, torch_backend_report)
     base_model = Path(args.base_model).expanduser().resolve()
     if not base_model.is_dir() or not (base_model / "config.json").is_file():
-        raise ValueError("Native Trainer v1 requires a local Hugging Face model folder containing config.json.")
+        raise ValueError("The built-in trainer requires a local model folder containing a supported config.json manifest.")
     model_config = json.loads((base_model / "config.json").read_text(encoding="utf-8"))
     model_type = str(model_config.get("model_type") or "").lower()
     if model_type != "qwen2":
-        raise ValueError(f"Native Trainer v1 currently supports Qwen2-family causal models; detected model_type={model_type or 'unknown'}.")
+        raise ValueError(f"The built-in trainer does not support this model architecture; detected model_type={model_type or 'unknown'}.")
 
     raw_rows = read_jsonl(Path(args.dataset).expanduser().resolve())
     tokenizer = AutoTokenizer.from_pretrained(str(base_model), local_files_only=True, use_fast=True)
@@ -199,8 +206,11 @@ def run(args: argparse.Namespace) -> int:
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(args.seed)
+    accelerator_api = getattr(torch, device.type, None) if device.type in ("cuda", "xpu") else None
+    if accelerator_api is not None:
+        seed_all = getattr(accelerator_api, "manual_seed_all", None)
+        if callable(seed_all):
+            seed_all(args.seed)
     random.shuffle(examples)
     validation_count = min(len(examples) - 1, max(1, int(round(len(examples) * args.val_ratio)))) if args.val_ratio > 0 and len(examples) > 1 else 0
     validation_rows = examples[:validation_count]
@@ -213,10 +223,15 @@ def run(args: argparse.Namespace) -> int:
         torch.set_num_threads(max(1, min(requested_threads, os.cpu_count() or 1)))
     except Exception:
         pass
-    if device.type == "cuda":
-        torch.cuda.set_device(device)
+    if device.type in ("cuda", "xpu"):
+        if accelerator_api is None:
+            raise RuntimeError(f"The selected PyTorch device API '{device.type}' is not available in this runtime.")
+        set_device = getattr(accelerator_api, "set_device", None)
+        if callable(set_device):
+            set_device(device)
         if args.gpu_memory_fraction < 1.0:
-            memory_limiter = getattr(torch.cuda, "set_per_process_memory_fraction", None)
+            memory_api = getattr(accelerator_api, "memory", accelerator_api) if device.type == "xpu" else accelerator_api
+            memory_limiter = getattr(memory_api, "set_per_process_memory_fraction", None)
             if callable(memory_limiter):
                 try:
                     memory_limiter(args.gpu_memory_fraction, device=device)
@@ -224,8 +239,15 @@ def run(args: argparse.Namespace) -> int:
                     log(f"[RESOURCE] Accelerator memory fraction is not enforceable by this PyTorch runtime: {type(exc).__name__}: {exc}")
             else:
                 log("[RESOURCE] This PyTorch runtime does not expose a per-process accelerator memory limiter; no hard memory cap is applied.")
-        gpu_name = torch.cuda.get_device_name(device)
-        backend_label = "ROCm / HIP" if resolved_backend_id == "rocm_hip" else "CUDA" if resolved_backend_id == "cuda" else "PyTorch accelerator"
+        get_device_name = getattr(accelerator_api, "get_device_name", None)
+        if callable(get_device_name):
+            try:
+                gpu_name = get_device_name(device)
+            except Exception:
+                gpu_name = str(device)
+        else:
+            gpu_name = str(device)
+        backend_label = "ROCm / HIP" if resolved_backend_id == "rocm_hip" else "CUDA" if resolved_backend_id == "cuda" else "Intel XPU" if resolved_backend_id == "xpu" else "PyTorch accelerator"
         log(f"{backend_label} device: {gpu_name} · requested memory fraction: {args.gpu_memory_fraction:.0%}")
     log(f"Native Trainer v1 · model_type={model_type} · backend={resolved_backend_id} · device={device} · CPU threads={torch.get_num_threads()} · dtype={dtype}")
     log(f"Dataset validated: {len(train_rows)} train / {len(validation_rows)} validation examples.")
@@ -237,7 +259,7 @@ def run(args: argparse.Namespace) -> int:
     linear_names = {name.rsplit(".", 1)[-1] for name, module in model.named_modules() if isinstance(module, torch.nn.Linear)}
     target_modules = [name for name in ("q_proj", "k_proj", "v_proj", "o_proj") if name in linear_names]
     if not target_modules:
-        raise ValueError("The selected model does not expose supported Qwen attention projection layers for LoRA.")
+        raise ValueError("The selected model does not expose the attention modules required by the built-in adapter method.")
 
     # Always initialize progress for a fresh run. Resume may overwrite it
     # from the saved training state, but a new run must still have a valid
@@ -262,7 +284,7 @@ def run(args: argparse.Namespace) -> int:
             saved_state = json.loads(state_file.read_text(encoding="utf-8"))
             start_epoch = max(0, int(saved_state.get("completed_epoch", 0)))
             global_step = max(0, int(saved_state.get("global_step", 0)))
-        log(f"Resuming LoRA adapter from {checkpoint}; completed epochs={start_epoch}. AdamW state restarts for this run.")
+        log(f"Resuming model adapter from {checkpoint}; completed epochs={start_epoch}. AdamW state restarts for this run.")
     else:
         config = LoraConfig(
             r=8,
@@ -282,7 +304,7 @@ def run(args: argparse.Namespace) -> int:
     model.train()
     trainable = sum(parameter.numel() for parameter in model.parameters() if parameter.requires_grad)
     total = sum(parameter.numel() for parameter in model.parameters())
-    log(f"LoRA targets: {', '.join(target_modules)} · trainable parameters: {trainable:,}/{total:,}")
+    log(f"Adapter target modules: {', '.join(target_modules)} · trainable parameters: {trainable:,}/{total:,}")
 
     optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=args.learning_rate)
 

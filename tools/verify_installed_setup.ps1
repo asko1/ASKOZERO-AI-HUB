@@ -129,8 +129,7 @@ try {
         throw ('В корне установленного приложения ожидался один основной EXE, найдено: ' + $appExecutables.Count)
     }
     foreach ($required in @(
-        (Join-Path $resourceRoot 'python\lora_adapter_tools.py'),
-        (Join-Path $resourceRoot 'icons\ASKOZERO.ico')
+        (Join-Path $resourceRoot 'python\lora_adapter_tools.py')
     )) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
             throw ('Установленный Setup не содержит обязательный ресурс: ' + $required)

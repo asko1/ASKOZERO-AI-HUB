@@ -30,6 +30,21 @@ class FakeCudaApi:
         return SimpleNamespace(name=f"Adapter {index}", total_memory=8 * 1024**3)
 
 
+class FakeXpuApi:
+    def __init__(self, available=True, devices=1):
+        self.available = available
+        self.devices = devices
+
+    def is_available(self):
+        return self.available
+
+    def device_count(self):
+        return self.devices
+
+    def get_device_properties(self, index):
+        return SimpleNamespace(name=f"XPU Adapter {index}", total_memory=16 * 1024**3)
+
+
 class ComputeBackendRegistryTests(unittest.TestCase):
     def test_catalog_contains_identifiers_without_a_global_priority(self):
         self.assertEqual(BACKEND_IDS, {item["id"] for item in BACKEND_CATALOG})
@@ -122,6 +137,57 @@ class ComputeBackendRegistryTests(unittest.TestCase):
         device, backend = resolve_torch_training_device("rocm_hip:0", False, report)
         self.assertEqual(device, "cuda:0")
         self.assertEqual(backend, "rocm_hip")
+
+    def test_pytorch_xpu_is_detected_only_when_the_xpu_api_reports_devices(self):
+        xpu = SimpleNamespace(
+            cuda=FakeCudaApi(available=False),
+            xpu=FakeXpuApi(available=True, devices=2),
+            version=SimpleNamespace(cuda=None, hip=None, xpu="2.7"),
+        )
+        report = probe_torch_runtime(xpu)
+        self.assertEqual(report["torchBackend"], "xpu")
+        self.assertEqual(report["defaultDevice"], "xpu:0")
+        self.assertEqual([item["deviceApi"] for item in report["acceleratorDevices"]], ["xpu", "xpu"])
+        self.assertEqual(report["acceleratorDevices"][0]["totalMemoryMb"], 16384)
+        self.assertFalse(report["cuda"])
+        self.assertEqual(resolve_torch_training_device("xpu:1", False, report), ("xpu:1", "xpu"))
+
+    def test_auto_selects_largest_reported_accelerator_without_summing_memory_pools(self):
+        report = probe_torch_runtime(SimpleNamespace(
+            cuda=FakeCudaApi(devices=1),
+            xpu=FakeXpuApi(devices=1),
+            version=SimpleNamespace(cuda="12.4", hip=None, xpu="2.7"),
+        ))
+        self.assertEqual(report["defaultDevice"], "xpu:0")
+        self.assertEqual(resolve_torch_training_device("auto", False, report), ("xpu:0", "xpu"))
+        self.assertEqual(report["acceleratorDevices"][0]["totalMemoryMb"], 16384)
+        self.assertEqual(report["acceleratorDevices"][1]["totalMemoryMb"], 8192)
+
+    def test_auto_prefers_discrete_device_only_when_runtime_reports_integrated_status(self):
+        cuda = FakeCudaApi(devices=1)
+        cuda.get_device_properties = lambda index: SimpleNamespace(
+            name="Discrete adapter", total_memory=8 * 1024**3, integrated=False,
+        )
+        xpu = FakeXpuApi(devices=1)
+        xpu.get_device_properties = lambda index: SimpleNamespace(
+            name="Integrated adapter", total_memory=32 * 1024**3, integrated=True,
+        )
+        report = probe_torch_runtime(SimpleNamespace(
+            cuda=cuda, xpu=xpu,
+            version=SimpleNamespace(cuda="12.4", hip=None, xpu="2.7"),
+        ))
+        self.assertEqual(report["defaultDevice"], "cuda:0")
+        self.assertEqual(report["acceleratorDevices"][0]["integrated"], False)
+        self.assertEqual(report["acceleratorDevices"][1]["integrated"], True)
+
+    def test_xpu_selection_is_rejected_when_only_cuda_api_is_available(self):
+        report = probe_torch_runtime(SimpleNamespace(
+            cuda=FakeCudaApi(),
+            xpu=FakeXpuApi(available=False),
+            version=SimpleNamespace(cuda="12.4", hip=None, xpu=None),
+        ))
+        with self.assertRaisesRegex(RuntimeError, "not available"):
+            resolve_torch_training_device("xpu:0", False, report)
 
     def test_training_device_never_silently_falls_back_when_selected_accelerator_missing(self):
         report = probe_torch_runtime(SimpleNamespace(

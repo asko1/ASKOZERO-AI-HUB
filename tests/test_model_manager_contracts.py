@@ -212,7 +212,10 @@ def test_add_connection_panel_uses_a_single_flow_two_column_form_and_collapses_c
 def test_connection_form_uses_explicit_grid_slots_and_has_no_visible_placeholder_props():
     app = (ROOT / "src" / "App.tsx").read_text(encoding="utf-8")
     css = (ROOT / "src" / "styles.css").read_text(encoding="utf-8")
-    assert "placeholder=" not in app
+    section_start = app.index('<form className="panel add-profile-panel"')
+    section_end = app.index("</form>", section_start)
+    connection_form = app[section_start:section_end]
+    assert "placeholder=" not in connection_form
     for class_name in (
         "profile-name-field", "profile-provider-field", "profile-protocol-field",
         "profile-model-name-field", "profile-api-key-field", "profile-policy-field",

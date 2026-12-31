@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { availableMonitors, getCurrentWindow } from "@tauri-apps/api/window";
 import type { JournalEntry, SystemMetrics } from "./types";
@@ -80,6 +80,13 @@ function readLanguage(): string {
   catch { return "ru"; }
 }
 
+type WorkspaceTheme = "dark-emerald" | "light-blue";
+
+function readTheme(): WorkspaceTheme {
+  try { return window.localStorage.getItem("az-live-workspace-theme-v1") === "light-blue" ? "light-blue" : "dark-emerald"; }
+  catch { return "dark-emerald"; }
+}
+
 function formatGb(bytes: number, language: string): string {
   const value = Math.max(0, Number.isFinite(bytes) ? bytes : 0) / (1024 ** 3);
   return `${new Intl.NumberFormat(getIntlLocale(language), { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(value)} GB`;
@@ -112,6 +119,7 @@ function vramPoints(history: readonly SystemMetrics[]): string {
 
 export default function LiveWorkspaceWindow() {
   const [language, setLanguage] = useState(readLanguage);
+  const [theme, setTheme] = useState<WorkspaceTheme>(readTheme);
   const ui = getAppUiCopy(language);
   const activityCopy = getJournalCopy(language);
   const [mode, setMode] = useState<PopoutMode>(() => {
@@ -177,6 +185,7 @@ export default function LiveWorkspaceWindow() {
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
       if (event.key === "az-live-workspace-language-v1") setLanguage(readLanguage());
+      if (event.key === "az-live-workspace-theme-v1") setTheme(readTheme());
       if (event.key === "az-live-workspace-training-state-v1" && event.newValue) {
         try {
           const parsed = JSON.parse(event.newValue) as TrainingSnapshot;
@@ -200,6 +209,7 @@ export default function LiveWorkspaceWindow() {
     let offMetrics: (() => void) | undefined;
     let offTraining: (() => void) | undefined;
     let offActivity: (() => void) | undefined;
+    let offTheme: (() => void) | undefined;
     const register = async () => {
       const metricsOff = await listen<SystemMetrics>("az:system-metrics", (event) => {
         const sample = event.payload;
@@ -232,9 +242,21 @@ export default function LiveWorkspaceWindow() {
       });
       if (cancelled) { activityOff(); return; }
       offActivity = activityOff;
+      const themeOff = await listen<{ theme?: string }>("az:live-workspace-theme", (event) => {
+        if (cancelled) return;
+        const nextTheme: WorkspaceTheme = event.payload?.theme === "light-blue" ? "light-blue" : "dark-emerald";
+        setTheme(nextTheme);
+        try { window.localStorage.setItem("az-live-workspace-theme-v1", nextTheme); }
+        catch { /* Theme event remains authoritative when storage is unavailable. */ }
+      });
+      if (cancelled) { themeOff(); return; }
+      offTheme = themeOff;
+      // Ask the main window for its current selection on first attach; this
+      // covers newly-created webviews whose localStorage snapshot is stale.
+      void emit("az:live-workspace-theme-request").catch(() => undefined);
     };
     void register();
-    return () => { cancelled = true; offMetrics?.(); offTraining?.(); offActivity?.(); };
+    return () => { cancelled = true; offMetrics?.(); offTraining?.(); offActivity?.(); offTheme?.(); };
   }, []);
 
   useEffect(() => {
@@ -274,7 +296,7 @@ export default function LiveWorkspaceWindow() {
     : ui.trainingStatusIdle;
 
   return (
-    <main className={`live-workspace-popout-root ${mode}`}>
+    <main className={`live-workspace-popout-root ${mode}`} data-theme={theme}>
       <header className="live-workspace-popout-header">
         <div className="live-workspace-popout-title">
           <strong>{ui.liveWorkspaceTitle}</strong>

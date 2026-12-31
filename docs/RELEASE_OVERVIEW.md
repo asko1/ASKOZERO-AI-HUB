@@ -1,15 +1,15 @@
-# Release overview — ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R10
+# Release overview — ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R27
 
 - Product version: `0.9.9`
 - Channel: `Pre-Release`
-- Development build: `115 R10`
+- Development build: `115 R27`
 - Installer artifact: `ASKOZEROAIHub_Setup.exe`
 - Portable package: not produced.
 - Downloadable app EXE duplicate: not produced.
 - Installer validation: NSIS post-install resource gate plus a separate isolated silent-install smoke test.
 
 ## Release highlights
-- Removed the PowerShell Add-Type -TypeDefinition DXGI implementation that could fail before enumeration when .NET CodeDom could not canonicalize the current TEMP/TMP path.
-- Added native Rust DXGI enumeration through dxgi.dll, using IDXGIFactory1::EnumAdapters1 and IDXGIAdapter1::GetDesc1 for pointer-width DedicatedVideoMemory, with the DXGI 1.0 EnumAdapters/GetDesc fallback and explicit HRESULT diagnostics.
-- Kept the vendor-neutral inventory and matching pipeline: WMI/CIM supplies adapter names, driver versions and PCI PNP IDs; native DXGI supplies dedicated memory and PCI IDs; a unique PCI match is required before VRAM is marked confirmed.
-- Passed the small native DXGI result into the existing CIM process through process-local environment data. PowerShell remains responsible only for Windows CIM inventory and JSON shaping; no C# compilation, TEMP/TMP workaround, or system configuration change is needed.
+- Fixed the Light Blue theme picker so only the active theme shows a filled checkmark; the previous CSS override incorrectly painted both indicators as selected even though the React state was correct.
+- Raised Light Blue contrast: darker secondary text, clearer card/control borders, more distinct surfaces and stronger FAQ outlines. Dark Emerald appearance is unchanged.
+- Chat now remembers the scroll offset and bottom-follow state per conversation. Returning to Chat restores the previous reading position instead of starting at the top; conversations last viewed at the bottom continue following new messages.
+- Added UI source-contract tests for theme indicator styling, FAQ contrast and per-conversation chat scroll restoration. No new runtime dependencies, model weights, engines, configuration migrations or user-data changes.

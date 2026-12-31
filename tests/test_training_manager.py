@@ -156,6 +156,8 @@ class TrainingManagerTests(unittest.TestCase):
         self.assertEqual(result["methodChoices"], ["LoRA"])
         self.assertEqual(result["optimizerChoices"], ["AdamW"])
         self.assertEqual(result["engine"]["kind"], "native")
+        self.assertEqual(result["engine"]["id"], "asko-native-lora-v1")
+        self.assertEqual(result["engine"]["name"], "ASKOZERO Built-in Training Engine")
         self.assertTrue(result["engine"]["ready"])
         self.assertEqual(result["engine"]["device"], "cpu")
         self.assertEqual(result["engine"]["dataset"]["examples"], 4)

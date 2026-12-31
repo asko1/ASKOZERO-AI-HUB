@@ -1,16 +1,17 @@
 //! Windows Shell identity and branded taskbar icon assignment.
 //!
 //! The process AppUserModelID groups ASKOZERO windows. The per-window
-//! AppUserModelID plus RelaunchIconResource tells Explorer which ICO to use
-//! for the taskbar group and pinned shortcut. On Windows, Tauri's
-//! `resource_dir()` resolves to the directory containing the main executable on Windows.
-//! NSIS installs each bundle.resources target directly below `$INSTDIR`, which is that directory.
+//! AppUserModelID plus RelaunchIconResource tells Explorer which executable resource to use
+//! for the taskbar group and pinned shortcut. The installed EXE is the single source
+//! for native HICONs, Shell metadata and Start Menu/Desktop/taskbar shortcuts.
 
 #[cfg(any(target_os = "windows", test))]
-fn resolve_packaged_icon_path(executable_directory: &std::path::Path) -> std::path::PathBuf {
-    executable_directory
-        .join("icons")
-        .join("ASKOZERO.ico")
+fn relaunch_icon_resource(executable_path: &str) -> String {
+    // tauri-build embeds the app icon as resource ID 32512 (0x7F00). Shell's
+    // resource syntax uses a negative numeric resource ID, not ExtractIconEx's
+    // zero-based icon ordinal. Both still refer to the same embedded group icon.
+    const TAURI_WINDOWS_APP_ICON_RESOURCE_ID: i32 = 32_512;
+    format!("{executable_path},-{TAURI_WINDOWS_APP_ICON_RESOURCE_ID}")
 }
 
 #[cfg(target_os = "windows")]
@@ -34,7 +35,7 @@ pub fn initialize_taskbar_identity() -> Result<(), String> {
 struct BrandedIconCache {
     big: usize,
     small: usize,
-    path: std::path::PathBuf,
+    executable_path: String,
 }
 
 #[cfg(target_os = "windows")]
@@ -94,11 +95,11 @@ struct ShellPropertyStore {
     vtable: *const ShellPropertyStoreVTable,
 }
 
-/// Sets the official Shell properties used for taskbar grouping and pinning.
-/// Microsoft requires RelaunchIconResource to be set alongside an explicit
-/// per-window AppUserModelID when the taskbar icon must not fall back to the EXE.
+/// Sets the official Shell properties used for taskbar grouping, display name and pinning.
+/// RelaunchCommand and RelaunchDisplayNameResource are written as a required pair;
+/// the branded icon and explicit AppUserModelID are committed after that pair.
 #[cfg(target_os = "windows")]
-unsafe fn set_shell_window_identity(hwnd: *mut std::ffi::c_void, icon_path: &std::path::Path) -> Result<(), String> {
+unsafe fn set_shell_window_identity(hwnd: *mut std::ffi::c_void, executable_path: &str) -> Result<(), String> {
     use std::ffi::c_void;
 
     const VT_LPWSTR: u16 = 31;
@@ -111,8 +112,12 @@ unsafe fn set_shell_window_identity(hwnd: *mut std::ffi::c_void, icon_path: &std
         data1: 0x9F4C2855, data2: 0x9F79, data3: 0x4B39,
         data4: [0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3],
     };
+    // PKEY_AppUserModel_RelaunchCommand = property set PID 2.
+    const PKEY_RELAUNCH_COMMAND: ShellPropertyKey = ShellPropertyKey { fmtid: APP_USER_MODEL_PROPERTY_SET, pid: 2 };
     // PKEY_AppUserModel_RelaunchIconResource = property set PID 3.
     const PKEY_RELAUNCH_ICON: ShellPropertyKey = ShellPropertyKey { fmtid: APP_USER_MODEL_PROPERTY_SET, pid: 3 };
+    // PKEY_AppUserModel_RelaunchDisplayNameResource = property set PID 4.
+    const PKEY_RELAUNCH_DISPLAY_NAME: ShellPropertyKey = ShellPropertyKey { fmtid: APP_USER_MODEL_PROPERTY_SET, pid: 4 };
     // PKEY_AppUserModel_ID = property set PID 5.
     const PKEY_APP_USER_MODEL_ID: ShellPropertyKey = ShellPropertyKey { fmtid: APP_USER_MODEL_PROPERTY_SET, pid: 5 };
 
@@ -127,42 +132,53 @@ unsafe fn set_shell_window_identity(hwnd: *mut std::ffi::c_void, icon_path: &std
         return Err(format!("SHGetPropertyStoreForWindow failed with HRESULT 0x{:08X}", hr as u32));
     }
 
-    let icon_resource = format!("{},0", icon_path.display());
+    let icon_resource = relaunch_icon_resource(executable_path);
+    let relaunch_command = format!("\"{}\"", executable_path);
+    let relaunch_display_name = "ASKOZERO AI Hub";
     let icon_wide = icon_resource.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let command_wide = relaunch_command.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let display_name_wide = relaunch_display_name.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let app_id_wide = APP_ID.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let icon_value = ShellPropVariant { vt: VT_LPWSTR, reserved1: 0, reserved2: 0, reserved3: 0, data: ShellPropVariantData { wide_string: icon_wide.as_ptr() } };
+    let command_value = ShellPropVariant { vt: VT_LPWSTR, reserved1: 0, reserved2: 0, reserved3: 0, data: ShellPropVariantData { wide_string: command_wide.as_ptr() } };
+    let display_name_value = ShellPropVariant { vt: VT_LPWSTR, reserved1: 0, reserved2: 0, reserved3: 0, data: ShellPropVariantData { wide_string: display_name_wide.as_ptr() } };
     let app_id_value = ShellPropVariant { vt: VT_LPWSTR, reserved1: 0, reserved2: 0, reserved3: 0, data: ShellPropVariantData { wide_string: app_id_wide.as_ptr() } };
     let vtable = unsafe { &*(*store).vtable };
 
-    // Set relaunch metadata before the explicit AppUserModelID, as specified by Shell.
-    let icon_hr = unsafe { (vtable.set_value)(store, &PKEY_RELAUNCH_ICON, &icon_value) };
+    // Set the command/name pair and icon before the explicit AppUserModelID. Windows
+    // requires RelaunchCommand and RelaunchDisplayNameResource to be supplied together.
+    let command_hr = unsafe { (vtable.set_value)(store, &PKEY_RELAUNCH_COMMAND, &command_value) };
+    let display_name_hr = if command_hr >= 0 { unsafe { (vtable.set_value)(store, &PKEY_RELAUNCH_DISPLAY_NAME, &display_name_value) } } else { command_hr };
+    let icon_hr = if display_name_hr >= 0 { unsafe { (vtable.set_value)(store, &PKEY_RELAUNCH_ICON, &icon_value) } } else { display_name_hr };
     let app_id_hr = if icon_hr >= 0 { unsafe { (vtable.set_value)(store, &PKEY_APP_USER_MODEL_ID, &app_id_value) } } else { icon_hr };
     let commit_hr = if app_id_hr >= 0 { unsafe { (vtable.commit)(store) } } else { app_id_hr };
     unsafe { (vtable.release)(store); }
 
+    if command_hr < 0 { return Err(format!("IPropertyStore::SetValue(RelaunchCommand) failed with HRESULT 0x{:08X}", command_hr as u32)); }
+    if display_name_hr < 0 { return Err(format!("IPropertyStore::SetValue(RelaunchDisplayNameResource) failed with HRESULT 0x{:08X}", display_name_hr as u32)); }
     if icon_hr < 0 { return Err(format!("IPropertyStore::SetValue(RelaunchIconResource) failed with HRESULT 0x{:08X}", icon_hr as u32)); }
     if app_id_hr < 0 { return Err(format!("IPropertyStore::SetValue(AppUserModelID) failed with HRESULT 0x{:08X}", app_id_hr as u32)); }
     if commit_hr < 0 { return Err(format!("IPropertyStore::Commit failed with HRESULT 0x{:08X}", commit_hr as u32)); }
     Ok(())
 }
 
-/// Applies the bundled ASKOZERO ICO to the root taskbar HWND before first show.
+/// Applies the embedded ASKOZERO PE icon to the root taskbar HWND before first show.
 #[cfg(target_os = "windows")]
 pub fn apply_taskbar_window_icons(window: &tauri::WebviewWindow) -> Result<(), String> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use std::{ffi::c_void, os::windows::ffi::{OsStrExt, OsStringExt}, path::PathBuf, ptr};
-    use tauri::Manager;
+    use std::{ffi::c_void, os::windows::ffi::OsStringExt, ptr};
 
-    const WM_GETICON: u32 = 0x007F;
-    const WM_SETICON: u32 = 0x0080;
-    const ICON_SMALL: usize = 0;
-    const ICON_BIG: usize = 1;
+    const TAURI_WINDOWS_APP_ICON_RESOURCE_ID: usize = 32_512;
     const IMAGE_ICON: u32 = 1;
-    const LR_LOADFROMFILE: u32 = 0x0010;
+    const LR_DEFAULTCOLOR: u32 = 0;
     const SM_CXICON: i32 = 11;
     const SM_CYICON: i32 = 12;
     const SM_CXSMICON: i32 = 49;
     const SM_CYSMICON: i32 = 50;
+    const WM_GETICON: u32 = 0x007F;
+    const WM_SETICON: u32 = 0x0080;
+    const ICON_SMALL: usize = 0;
+    const ICON_BIG: usize = 1;
     const GCLP_HICON: i32 = -14;
     const GCLP_HICONSM: i32 = -34;
     const GA_ROOT: u32 = 2;
@@ -172,12 +188,12 @@ pub fn apply_taskbar_window_icons(window: &tauri::WebviewWindow) -> Result<(), S
         fn SendMessageW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize;
         fn SetClassLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
         fn GetClassLongPtrW(hwnd: *mut c_void, index: i32) -> usize;
-        fn LoadImageW(instance: *mut c_void, name: *const u16, image_type: u32, width: i32, height: i32, flags: u32) -> *mut c_void;
-        fn GetSystemMetrics(index: i32) -> i32;
         fn GetAncestor(hwnd: *mut c_void, flags: u32) -> *mut c_void;
         fn IsWindow(hwnd: *mut c_void) -> i32;
         fn GetWindowThreadProcessId(hwnd: *mut c_void, process_id: *mut u32) -> u32;
         fn DestroyIcon(icon: *mut c_void) -> i32;
+        fn LoadImageW(instance: *mut c_void, name: *const u16, image_type: u32, width: i32, height: i32, flags: u32) -> *mut c_void;
+        fn GetSystemMetrics(index: i32) -> i32;
     }
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -212,7 +228,10 @@ pub fn apply_taskbar_window_icons(window: &tauri::WebviewWindow) -> Result<(), S
     let module = unsafe { GetModuleHandleW(ptr::null()) };
     let mut exe_buffer = vec![0u16; 32768];
     let exe_len = unsafe { GetModuleFileNameW(module, exe_buffer.as_mut_ptr(), exe_buffer.len() as u32) };
-    let exe_path = if exe_len > 0 { std::ffi::OsString::from_wide(&exe_buffer[..exe_len as usize]).to_string_lossy().into_owned() } else { format!("<Win32 error {}>", unsafe { GetLastError() }) };
+    if exe_len == 0 || exe_len as usize >= exe_buffer.len() {
+        return Err(format!("GetModuleFileNameW failed or truncated the executable path (Win32 error {}).", unsafe { GetLastError() }));
+    }
+    let exe_path = std::ffi::OsString::from_wide(&exe_buffer[..exe_len as usize]).to_string_lossy().into_owned();
 
     // Cache only successful HICON loads. A transient missing/unavailable resource
     // must not poison every later focus-time retry for the lifetime of the process.
@@ -220,27 +239,28 @@ pub fn apply_taskbar_window_icons(window: &tauri::WebviewWindow) -> Result<(), S
     let icon_cache = {
         let mut cached = icon_cache_cell.lock().map_err(|_| "Branded icon cache mutex is poisoned.".to_string())?;
         if cached.is_none() {
-            // Tauri 2.13.x resolves resource_dir() on Windows to the directory
-            // containing the main executable. The NSIS template installs resource
-            // targets directly below $INSTDIR, so icons/ASKOZERO.ico is a direct child.
-            let executable_directory = window.path().resource_dir().map_err(|error| format!("Tauri executable directory is unavailable: {error}"))?;
-            let icon_path: PathBuf = resolve_packaged_icon_path(&executable_directory);
-            if !icon_path.is_file() {
-                return Err(format!("Packaged ASKOZERO icon is missing: {} (Tauri resource_dir/executable directory={}).", icon_path.display(), executable_directory.display()));
+            // Load the exact Tauri app-icon resource from the current PE module.
+            // This is the same resource ID used by Tauri's default embedded window icon;
+            // no external ICO path or icon-group ordinal is involved.
+            let module = unsafe { GetModuleHandleW(ptr::null()) };
+            if module.is_null() {
+                return Err(format!("GetModuleHandleW(NULL) failed (Win32 error {}).", unsafe { GetLastError() }));
             }
-            let wide_path = icon_path.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+            let resource_name = TAURI_WINDOWS_APP_ICON_RESOURCE_ID as *const u16;
             let big_w = unsafe { GetSystemMetrics(SM_CXICON) }.max(32);
             let big_h = unsafe { GetSystemMetrics(SM_CYICON) }.max(32);
             let small_w = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
             let small_h = unsafe { GetSystemMetrics(SM_CYSMICON) }.max(16);
-            let big = unsafe { LoadImageW(ptr::null_mut(), wide_path.as_ptr(), IMAGE_ICON, big_w, big_h, LR_LOADFROMFILE) };
-            if big.is_null() { return Err(format!("LoadImageW failed for {} (large icon, Win32 error {}).", icon_path.display(), unsafe { GetLastError() })); }
-            let small = unsafe { LoadImageW(ptr::null_mut(), wide_path.as_ptr(), IMAGE_ICON, small_w, small_h, LR_LOADFROMFILE) };
+            let big = unsafe { LoadImageW(module, resource_name, IMAGE_ICON, big_w, big_h, LR_DEFAULTCOLOR) };
+            if big.is_null() {
+                return Err(format!("LoadImageW could not load embedded icon resource {TAURI_WINDOWS_APP_ICON_RESOURCE_ID} from {exe_path} (Win32 error {}).", unsafe { GetLastError() }));
+            }
+            let small = unsafe { LoadImageW(module, resource_name, IMAGE_ICON, small_w, small_h, LR_DEFAULTCOLOR) };
             if small.is_null() {
                 unsafe { DestroyIcon(big); }
-                return Err(format!("LoadImageW failed for {} (small icon, Win32 error {}).", icon_path.display(), unsafe { GetLastError() }));
+                return Err(format!("LoadImageW could not load small embedded icon resource {TAURI_WINDOWS_APP_ICON_RESOURCE_ID} from {exe_path} (Win32 error {}).", unsafe { GetLastError() }));
             }
-            *cached = Some(BrandedIconCache { big: big as usize, small: small as usize, path: icon_path });
+            *cached = Some(BrandedIconCache { big: big as usize, small: small as usize, executable_path: exe_path.clone() });
         }
         cached.as_ref().cloned().ok_or_else(|| "Branded icon cache unexpectedly remained empty.".to_string())?
     };
@@ -266,12 +286,12 @@ pub fn apply_taskbar_window_icons(window: &tauri::WebviewWindow) -> Result<(), S
 
     // If this property store fails, WM_SETICON is still applied, but the log
     // clearly identifies why Explorer may fall back to the EXE/shortcut icon.
-    let shell_properties = unsafe { set_shell_window_identity(root_hwnd, &icon_cache.path) };
+    let shell_properties = unsafe { set_shell_window_identity(root_hwnd, &icon_cache.executable_path) };
     match shell_properties {
-        Ok(()) => eprintln!("[ASKOZERO][TASKBAR_IDENTITY][OK] Window AppUserModelID and RelaunchIconResource set; icon={}; hwnd={root_hwnd:p}.", icon_cache.path.display()),
-        Err(error) => eprintln!("[ASKOZERO][TASKBAR_IDENTITY][ERROR] Native HICON slots were assigned, but Explorer Shell identity was NOT verified: {error}; icon={}; hwnd={root_hwnd:p}.", icon_cache.path.display()),
+        Ok(()) => eprintln!("[ASKOZERO][TASKBAR_IDENTITY][OK] Window AppUserModelID and RelaunchIconResource point to the embedded EXE icon; exe={}; hwnd={root_hwnd:p}.", icon_cache.executable_path),
+        Err(error) => eprintln!("[ASKOZERO][TASKBAR_IDENTITY][ERROR] Native HICON slots were assigned, but Explorer Shell identity was NOT verified: {error}; exe={}; hwnd={root_hwnd:p}.", icon_cache.executable_path),
     }
-    eprintln!("[ASKOZERO][WINDOW_ICON][HICON_SLOTS_VERIFIED] exe={exe_path}; hwnd={hwnd:p}; root={root_hwnd:p}; pid={process_id}; ICO={}; big={big_icon:p}; small={small_icon:p}.", icon_cache.path.display());
+    eprintln!("[ASKOZERO][WINDOW_ICON][HICON_SLOTS_VERIFIED] exe={exe_path}; hwnd={hwnd:p}; root={root_hwnd:p}; pid={process_id}; source=embedded PE resource 32512; big={big_icon:p}; small={small_icon:p}.");
     Ok(())
 }
 
@@ -284,11 +304,21 @@ pub fn initialize_taskbar_identity() -> Result<(), String> { Ok(()) }
 #[cfg(test)]
 mod tests {
     #[test]
-    fn packaged_icon_path_matches_windows_tauri_resource_layout() {
-        let executable_directory = std::path::Path::new("ASKOZERO_INSTALL_DIR");
-        let actual = super::resolve_packaged_icon_path(executable_directory);
-        let expected = executable_directory.join("icons").join("ASKOZERO.ico");
-        assert_eq!(actual, expected);
+    fn relaunch_icon_resource_uses_tauri_embedded_resource_id() {
+        assert_eq!(super::relaunch_icon_resource(r#"C:\Apps\ASKOZERO\asko-zero.exe"#), r#"C:\Apps\ASKOZERO\asko-zero.exe,-32512"#);
+    }
+
+    #[test]
+    fn taskbar_shell_metadata_supplies_explicit_relaunch_command_name_and_icon() {
+        let implementation = include_str!("windows_shell.rs");
+        assert!(implementation.contains("PKEY_RELAUNCH_COMMAND"));
+        assert!(implementation.contains("PKEY_RELAUNCH_DISPLAY_NAME"));
+        assert!(implementation.contains("let relaunch_display_name = \"ASKOZERO AI Hub\""));
+        assert!(implementation.contains("let relaunch_command = format!"));
+        assert!(implementation.contains("relaunch_icon_resource(executable_path)"));
+        assert!(implementation.contains("executable_path"));
+        assert!(implementation.contains("PKEY_RELAUNCH_ICON"));
+        assert!(implementation.contains("PKEY_APP_USER_MODEL_ID"));
     }
 
     #[test]
@@ -299,5 +329,7 @@ mod tests {
         assert!(implementation.contains("const APP_USER_MODEL_ID: &str = \"com.askozero.aihub\""));
         assert!(implementation.contains("PKEY_RELAUNCH_ICON"));
         assert!(implementation.contains("PKEY_APP_USER_MODEL_ID"));
+        assert!(implementation.contains("LoadImageW(module, resource_name, IMAGE_ICON"));
+        assert!(implementation.contains("TAURI_WINDOWS_APP_ICON_RESOURCE_ID: usize = 32_512"));
     }
 }

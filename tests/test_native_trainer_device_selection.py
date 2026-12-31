@@ -29,3 +29,7 @@ def test_explicit_missing_cuda_device_fails_instead_of_silently_falling_back():
         assert "not available" in str(error)
     else:
         raise AssertionError("An unavailable CUDA index must be rejected")
+
+
+def test_native_trainer_compatibility_wrapper_accepts_detected_xpu_api():
+    assert resolve_training_device("xpu:1", False, True, 2, torch_backend="xpu") == "xpu:1"

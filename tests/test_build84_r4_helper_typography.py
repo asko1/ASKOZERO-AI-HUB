@@ -37,7 +37,9 @@ def test_button_spacer_matches_label_row_and_is_removed_on_tablet():
 
 
 def test_explanatory_text_overrides_do_not_target_status_badges_or_metrics():
-    r4_css = CSS.split("/* Build 84 R4:", 1)[1]
+    # Scope this historical contract to the Build 84 R4 override block. Later
+    # theme-specific presentation rules may legitimately style a badge's color.
+    r4_css = CSS.split("/* Build 84 R4:", 1)[1].split("/* Build 84 R5:", 1)[0]
     assert ".connection-badge" not in r4_css
     assert ".progress-meta" not in r4_css
     assert ".panel-title small { font-size: 11px" in r4_css

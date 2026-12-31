@@ -348,11 +348,28 @@ pub struct AudioSettings {
     pub output_dir: String,
     pub api_key_env: String,
     pub allow_insecure_http: bool,
+    /// Optional model ID exposed by the selected ACE-Step server. Empty delegates to its default.
+    #[serde(default)]
+    pub model: String,
+    /// Root of a separately installed ACE-Step checkout (not bundled).
+    #[serde(default)]
+    pub engine_root: String,
+    /// Python interpreter from the ACE-Step environment.
+    #[serde(default)]
+    pub python_executable: String,
+    /// Start a local ACE-Step API child when its loopback endpoint is unavailable.
+    #[serde(default = "default_audio_auto_start")]
+    pub auto_start: bool,
+    /// Optional installed 5Hz language-model name or path used by ACE-Step.
+    #[serde(default)]
+    pub lm_model: String,
 }
+
+fn default_audio_auto_start() -> bool { true }
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self { provider_id: "workflow_api".into(), base_url: String::new(), workflow_path: String::new(), output_dir: String::new(), api_key_env: String::new(), allow_insecure_http: false }
+        Self { provider_id: "workflow_api".into(), base_url: String::new(), workflow_path: String::new(), output_dir: String::new(), api_key_env: String::new(), allow_insecure_http: false, model: String::new(), engine_root: String::new(), python_executable: String::new(), auto_start: true, lm_model: String::new() }
     }
 }
 

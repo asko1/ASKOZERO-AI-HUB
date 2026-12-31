@@ -41,19 +41,18 @@
       "nsis"
     ],
     "shortDescription": "ASKOZERO AI Hub — chat, media generation and model training tools",
-    "longDescription": "ASKOZERO AI Hub for Windows — a model-neutral workspace for chat, media workflows and local training. The installer includes the local runtime Worker and private embedded Python runtime for the built-in Qwen2 LoRA trainer, selects its UI language from Windows, lets users choose the application folder and preserves user-selected data. ML packages are prepared automatically in the selected data workspace on first compatibility check.",
+    "longDescription": "ASKOZERO AI Hub for Windows — a model-neutral workspace for chat, image/video/audio workflows and local model training. The installer includes the local runtime Worker and private embedded Python runtime for the built-in training engine. User-selected model engines, checkpoints, datasets and workflows remain external and are not bundled.",
     "category": "Productivity",
     "resources": {
       "../python/lora_adapter_tools.py": "python/lora_adapter_tools.py",
       "../python/runtime_bundle/az_worker/": "python-runtime/az_worker/",
-      "icons/icon.ico": "icons/ASKOZERO.ico",
       "../python/runtime_bundle/training_runtime/": "training-runtime/"
     },
     "icon": [
+      "icons/icon.ico",
       "icons/32x32.png",
       "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.ico"
+      "icons/128x128@2x.png"
     ],
     "windows": {
       "nsis": {

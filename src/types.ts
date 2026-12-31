@@ -125,6 +125,11 @@ export interface AudioSettings {
   outputDir: string;
   apiKeyEnv: string;
   allowInsecureHttp: boolean;
+  model: string;
+  engineRoot: string;
+  pythonExecutable: string;
+  autoStart: boolean;
+  lmModel: string;
 }
 
 export interface VoiceSettings {
@@ -388,7 +393,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   training: { baseModel: "", method: "LoRA", optimizer: "auto", epochs: 2, maxSeqLen: 2048, batchSize: 1, gradAccum: 4, learningRate: 0.0002, minSamples: 50, valRatio: 0.1, seed: 42, resumeCheckpoint: "", cpu: false, device: "", cpuThreads: 0, gpuMemoryFraction: 0.8, gradientCheckpointing: true, pipelinePath: "", trainingPython: "", datasetPath: "", displayName: "" },
   image: { enginePath: "", modelPath: "", clipPath: "", textEncoderPath: "", vaePath: "", outputDir: "", width: 1024, height: 1024, steps: 4, cfgScale: 1, computeBackend: "auto", useVulkan: false, vaeTiling: true, clipOnCpu: true, vaeOnCpu: true, flashAttn: false, cpuThreads: 0, vramBudgetGb: 0, vramReserveGb: 1, ramLimitGb: 0, negativePrompt: "" },
   video: { providerId: "workflow_api", baseUrl: "", enginePath: "", apiKeyEnv: "", allowInsecureHttp: false, outputDir: "", workflowGeneratePath: "", workflowEditPath: "", workflowReferencePath: "", width: 832, height: 480, frames: 97, fps: 24, steps: 20, seed: 0, negativePrompt: "" },
-  audio: { providerId: "workflow_api", baseUrl: "", workflowPath: "", outputDir: "", apiKeyEnv: "", allowInsecureHttp: false },
+  audio: { providerId: "workflow_api", baseUrl: "", workflowPath: "", outputDir: "", apiKeyEnv: "", allowInsecureHttp: false, model: "", engineRoot: "", pythonExecutable: "", autoStart: true, lmModel: "" },
   trainingDataDirectory: "",
   trainingDataCollectChat: false,
   trainingDataCollectImages: false,

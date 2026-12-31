@@ -21,8 +21,9 @@ hiddenimports = [
     # These are imported lazily by explicit worker task handlers.
     "image_runtime",
     "compute_backends",
+    "runtime_intelligence",
     "training_runtime",
-        "training_environment",
+    "training_environment",
     "requests.adapters",
     "requests_toolbelt",
     "pypdf",

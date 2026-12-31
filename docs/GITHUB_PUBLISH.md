@@ -1,4 +1,4 @@
-# GitHub publishing — ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R10
+# GitHub publishing — ASKOZERO AI Hub 0.9.9 Pre-Release — Development Build 115 R27
 
 ## Update the existing repository
 Use the existing local repository in GitHub Desktop. Replace/merge source files from this release but preserve `.git`. Do not create a second repository. Review Changes before committing; never add user data, model weights, credentials, local caches, `.venv`, `node_modules`, `src-tauri/target` or generated Worker bundles.

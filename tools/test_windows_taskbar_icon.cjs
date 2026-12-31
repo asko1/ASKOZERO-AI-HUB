@@ -13,21 +13,18 @@ const icons = tauri.bundle?.icon ?? [];
 for (const required of ['icons/32x32.png', 'icons/128x128.png', 'icons/128x128@2x.png', 'icons/icon.ico']) {
   if (!icons.includes(required)) fail(`Tauri bundle is missing ${required}`);
 }
+const iconSource = path.join(root, 'src-tauri', 'icons', 'icon.ico');
+if (!fs.existsSync(iconSource)) fail('Branded multi-resolution ICO source is missing.');
 const resources = tauri.bundle?.resources ?? {};
-const iconResourceEntries = Object.entries(resources).filter(([source, target]) =>
-  source.replaceAll('\\', '/') === 'icons/icon.ico' && String(target).replaceAll('\\', '/') === 'icons/ASKOZERO.ico'
-);
-if (iconResourceEntries.length !== 1) fail('Tauri must map exactly src-tauri/icons/icon.ico to the runtime resource icons/ASKOZERO.ico.');
-const [iconSource, iconTarget] = iconResourceEntries[0];
-if (!fs.existsSync(path.join(root, 'src-tauri', iconSource))) fail(`Branded ICO source is missing: ${iconSource}`);
-// Tauri NSIS bundle.resources targets are installed relative to $INSTDIR; on Windows resource_dir() is the executable directory.
-const nsisResourcePath = path.win32.join('$INSTDIR', ...String(iconTarget).split(/[\\/]+/));
+if (Object.values(resources).some((target) => String(target).replaceAll('\\', '/') === 'icons/ASKOZERO.ico')) fail('A duplicate runtime ICO must not be installed; use the embedded executable icon.');
 const installerHooks = tauri.bundle?.windows?.nsis?.installerHooks;
 if (installerHooks !== 'nsis/installer-hooks.nsh') fail('The NSIS post-install icon hook is not configured.');
 const installerHook = read('src-tauri/nsis/installer-hooks.nsh');
-if (!installerHook.includes('NSIS_HOOK_POSTINSTALL') || !installerHook.includes(nsisResourcePath)) fail(`The NSIS post-install hook must use the Tauri resource path ${nsisResourcePath}.`);
-if (!installerHook.includes('CreateShortcut') || !installerHook.includes('SetLnkAppUserModelId')) fail('The installer must set the branded ICO and matching AppUserModelID on created Start Menu/Desktop shortcuts.');
-if (!installerHook.includes('asko_icon_resource_missing') || !installerHook.includes('Abort')) fail('The installer must fail clearly instead of silently creating generic-icon shortcuts when the required ICO is missing.');
+if (!installerHook.includes('NSIS_HOOK_POSTINSTALL') || !installerHook.includes('IfFileExists "$INSTDIR\\${MAINBINARYNAME}.exe"')) fail('The installer must verify the main EXE before writing shortcuts.');
+if (!installerHook.includes('CreateShortcut') || !installerHook.includes('SetLnkAppUserModelId')) fail('The installer must set the embedded EXE icon and matching AppUserModelID on created Start Menu/Desktop shortcuts.');
+if (!installerHook.includes('CreateShortcut "$2" "$INSTDIR\\${MAINBINARYNAME}.exe" "" "$INSTDIR\\${MAINBINARYNAME}.exe" 0')) fail('The pinned taskbar shortcut must use the main EXE embedded icon.');
+if (!installerHook.includes('User Pinned\\TaskBar\\${PRODUCTNAME}.lnk') || !installerHook.includes('SHChangeNotify') || !installerHook.includes('0x00002000')) fail('The installer must refresh an existing ASKOZERO taskbar pin and notify Explorer so stale file-type icons are not retained.');
+if (!installerHook.includes('SHChangeNotify(i 0x08000000')) fail('Explorer must receive a shell association refresh after updating the pin.');
 const releaseBuilder = read('tools/build_release.ps1');
 if (!releaseBuilder.includes('verify_installed_setup.ps1') || !releaseBuilder.includes('ASKOZERO-Setup-Smoke-')) {
   fail('The actual NSIS Setup must be silently installed and checked before it is published.');
@@ -45,6 +42,8 @@ const identityCall = main.indexOf('windows_shell::initialize_taskbar_identity()'
 const diagnosticsCall = main.indexOf('install_crash_diagnostics()', runStart);
 if (runStart < 0 || identityCall < 0 || diagnosticsCall < 0 || identityCall > diagnosticsCall) fail('AppUserModelID must be set before diagnostics and before Tauri UI startup.');
 if (!main.includes('app.default_window_icon().cloned()') || !main.includes('window.set_icon(icon)')) fail('Main Tauri window does not explicitly apply the embedded small icon.');
+const buildScript = fs.readFileSync(path.join(root, 'src-tauri/build.rs'), 'utf8');
+if (!buildScript.includes('WindowsAttributes::new()') || !buildScript.includes('.window_icon_path(\"icons/icon.ico\")')) fail('Windows executable icon must be explicitly embedded through tauri-build WindowsAttributes.');
 if (!main.includes('windows_shell::apply_taskbar_window_icons(&window)')) fail('Main Tauri window does not explicitly apply and verify the native taskbar icon.');
 const mainSetup = main.slice(main.indexOf('pub fn run()'));
 const preShow = mainSetup.indexOf('windows_shell::apply_taskbar_window_icons(&window)');
@@ -66,15 +65,12 @@ if (!shell.includes('const ICON_BIG: usize = 1') || !shell.includes('const ICON_
 if (!shell.includes('SendMessageW(target, WM_SETICON, ICON_BIG') || !shell.includes('SendMessageW(target, WM_SETICON, ICON_SMALL')) fail('Both Windows icon slots must be set on the actual/root HWND.');
 if (!shell.includes('SendMessageW(root_hwnd, WM_GETICON, ICON_BIG') || !shell.includes('SendMessageW(root_hwnd, WM_GETICON, ICON_SMALL')) fail('Both native icon slots must be read back and verified on the root HWND.');
 if (!shell.includes('SetClassLongPtrW(target, GCLP_HICON') || !shell.includes('SetClassLongPtrW(target, GCLP_HICONSM')) fail('Window class large and small icons must also be assigned for taskbar fallback paths.');
-if (!shell.includes('window.path().resource_dir()') ||
-    !shell.includes('resolve_packaged_icon_path(&executable_directory)') ||
-    !shell.includes('.join("icons")\n        .join("ASKOZERO.ico")') ||
-    shell.includes('.join("resources")\n        .join("icons")')) {
-  fail('Native icon loader must resolve <Windows executable directory>\\icons\\ASKOZERO.ico; Tauri NSIS installs configured resource targets relative to $INSTDIR.');
-}
-if (!shell.includes('const LR_LOADFROMFILE: u32 = 0x0010') || !shell.includes('LoadImageW(ptr::null_mut(), wide_path.as_ptr(), IMAGE_ICON')) fail('Native icon must be loaded directly from the packaged ICO file, not guessed PE resource identifiers.');
+if (!shell.includes('LoadImageW(module, resource_name, IMAGE_ICON') || !shell.includes('TAURI_WINDOWS_APP_ICON_RESOURCE_ID: usize = 32_512')) fail('Native taskbar icons must load Tauri embedded PE resource ID 32512 directly from the running EXE.');
+if (!shell.includes('relaunch_icon_resource(executable_path)') || !shell.includes('TAURI_WINDOWS_APP_ICON_RESOURCE_ID: i32 = 32_512') || !shell.includes('format!("{executable_path},-{TAURI_WINDOWS_APP_ICON_RESOURCE_ID}")')) fail('RelaunchIconResource must use Tauri resource ID 32512 in the Windows Shell negative-ID format.');
+if (shell.includes('window.path().resource_dir()') || shell.includes('ASKOZERO.ico') || shell.includes('LR_LOADFROMFILE')) fail('Taskbar icon selection must not depend on a second installed ICO path.');
 if (!shell.includes('SHGetPropertyStoreForWindow') || !shell.includes('PKEY_RELAUNCH_ICON') || !shell.includes('PKEY_APP_USER_MODEL_ID')) fail('Per-window Shell properties must set AppUserModelID and RelaunchIconResource so Explorer uses the branded taskbar/pinned icon.');
-if (!shell.includes('RelaunchIconResource') || !shell.includes('icon_resource')) fail('The explicit Shell relaunch icon path must identify the packaged ASKOZERO ICO.');
+if (!shell.includes('PKEY_RELAUNCH_COMMAND') || !shell.includes('PKEY_RELAUNCH_DISPLAY_NAME') || !shell.includes('let relaunch_display_name = \"ASKOZERO AI Hub\"')) fail('The per-window Shell identity must set a matching relaunch command and ASKOZERO display name alongside the icon.');
+if (!shell.includes('RelaunchIconResource') || !shell.includes('icon_resource')) fail('The explicit Shell relaunch icon path must identify the embedded ASKOZERO executable icon.');
 if (!shell.includes('GetAncestor(hwnd, GA_ROOT)')) fail('Native icon loader must resolve the root/taskbar HWND instead of assuming every wrapper handle is the shell-visible window.');
 if (!shell.includes('GetWindowThreadProcessId(hwnd, &mut window_pid)') || !shell.includes('GetCurrentProcessId()')) fail('Native HWND must be verified as belonging to the current ASKOZERO process.');
 if (!shell.includes('GetModuleFileNameW(module')) fail('Icon diagnostics must identify the exact running executable path.');
@@ -82,7 +78,7 @@ if (!shell.includes('RelaunchIconResource')) fail('The window must explicitly id
 if (!shell.includes('HICON_SLOTS_VERIFIED') || !shell.includes('TASKBAR_IDENTITY][ERROR')) fail('Icon diagnostics must distinguish native HICON assignment from Shell identity verification.');
 if (!shell.includes('OnceLock<std::sync::Mutex<Option<BrandedIconCache>>>')) fail('A transient missing ICO must not permanently cache an icon-load failure.');
 if (!read('src-tauri/Cargo.toml').includes('raw-window-handle = "0.6.2"')) fail('Windows native HWND access dependency is missing.');
-if (!shell.includes('set_shell_window_identity(root_hwnd, &icon_cache.path)')) fail('Per-window Shell taskbar identity must be applied to the root taskbar HWND.');
+if (!shell.includes('set_shell_window_identity(root_hwnd, &icon_cache.executable_path)')) fail('Per-window Shell taskbar identity must use the running executable path.');
 const ico = fs.readFileSync(path.join(root, 'src-tauri/icons/icon.ico'));
 if (ico.readUInt16LE(0) !== 0 || ico.readUInt16LE(2) !== 1) fail('ICO header is invalid.');
 const count = ico.readUInt16LE(4);
@@ -99,4 +95,4 @@ for (let index = 0; index < count; index += 1) {
 for (const size of [16, 24, 32, 48, 64, 128, 256]) {
   if (!sizes.has(size)) fail(`ICO is missing ${size}x${size} image.`);
 }
-process.stdout.write('Windows taskbar identity, packaged ICO loading, per-window AppUserModelID/RelaunchIconResource, hidden-before-show startup, root-HWND validation, native ICON_BIG/ICON_SMALL assignment and multi-resolution ICO contracts passed.\n');
+process.stdout.write('Windows taskbar identity, embedded EXE icon extraction, per-window AppUserModelID/RelaunchIconResource, hidden-before-show startup, root-HWND validation, native ICON_BIG/ICON_SMALL assignment and multi-resolution ICO contracts passed.\n');
